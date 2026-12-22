@@ -46,3 +46,7 @@ __pycache__/
 /WarTests/*.wav
 /WarTests/legacy-audio/
 /WarTests/economy-draft.gd.txt
+
+# WorkBuddy local notes and the UI audition page (contains licensed preview audio)
+/.workbuddy/
+/音效试听-UI.html

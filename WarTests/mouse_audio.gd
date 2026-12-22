@@ -12,22 +12,21 @@ func expect(ok,msg):
 		printerr("FAIL ",msg)
 		errors+=1
 
-func click_at(pos,button=MOUSE_BUTTON_LEFT,hold=.095):
+# Every option uses the same UI click, once, on press. Release and empty clicks stay silent.
+func click_at(pos,button=MOUSE_BUTTON_LEFT,hold=.095,expect_click=false):
 	mix.next_allowed.clear()
 	var event=InputEventMouseButton.new()
 	event.position=pos
 	event.button_index=button
 	event.pressed=true
 	root.push_input(event,true)
-	var key="middle" if button==MOUSE_BUTTON_MIDDLE else "mouse"
-	expect(mix.next_allowed.has(key+"_down")==(not game.mute),"press "+str(pos))
-	expect(not mix.next_allowed.has(key+"_up"),"early release")
-	for generic in ["tap","back","lock"]:
-		expect(not mix.next_allowed.has(generic),"duplicate "+generic)
+	expect(mix.next_allowed.has("click")==(expect_click and not game.mute),"click "+str(pos))
+	expect(mix.next_allowed.size()<=1,"extra sound "+str(pos))
 	await create_timer(hold).timeout
+	var count=mix.next_allowed.size()
 	event.pressed=false
 	root.push_input(event,true)
-	expect(mix.next_allowed.has(key+"_up")==(not game.mute),"release "+str(pos))
+	expect(mix.next_allowed.size()==count,"release sound "+str(pos))
 	await create_timer(.23).timeout
 
 func test():
@@ -52,7 +51,7 @@ func test():
 	capture.set_recording_active(true)
 	await create_timer(.15).timeout
 	await click_at(Vector2(20,20))
-	await click_at(Vector2(765,639))
+	await click_at(Vector2(765,639),MOUSE_BUTTON_LEFT,.095,true)
 	expect(game.screen=="modes","menu transition")
 	await click_at(Vector2(300,450),MOUSE_BUTTON_RIGHT)
 	await click_at(Vector2(300,450),MOUSE_BUTTON_MIDDLE)
@@ -63,7 +62,7 @@ func test():
 	await click_at(Vector2(450,450),MOUSE_BUTTON_LEFT,.42)
 	game.set_battle_paused(false)
 	await click_at(Vector2(800,460))
-	await click_at(Vector2(275,820))
+	await click_at(Vector2(275,820),MOUSE_BUTTON_LEFT,.095,true)
 	expect(game.b.bought[0]==1,"recruit")
 	game.handle("mute")
 	await click_at(Vector2(900,390))
@@ -73,7 +72,7 @@ func test():
 	wheel.button_index=MOUSE_BUTTON_WHEEL_UP
 	wheel.pressed=true
 	root.push_input(wheel,true)
-	expect(not mix.next_allowed.has("mouse_down"),"wheel")
+	expect(mix.next_allowed.is_empty(),"wheel")
 	capture.set_recording_active(false)
 	var audio=capture.get_recording()
 	if audio and audio.get_length()>1.:

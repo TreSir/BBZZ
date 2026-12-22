@@ -121,7 +121,6 @@ func route(cmd:String):
 	var idx=int(parts[1]) if parts.size()>1 else -1
 	if parts[0]!="save":pending_save=-1
 	tower.slot=tower.slot if parts[0]=="slot" else -1
-	var cue="tap"
 	match parts[0]:
 		"play","modes":
 			menu("modes")
@@ -130,7 +129,6 @@ func route(cmd:String):
 			tower.page=Tower.chapter(tower.level)
 			menu("stages")
 		"title":
-			cue="back"
 			if not tower.roster.is_empty():tower.save()
 			menu("title")
 		"prepare":menu("prepare")
@@ -139,9 +137,7 @@ func route(cmd:String):
 			if idx>=1 and idx<=tower.unlocked:
 				tower.level=idx
 				menu("prepare")
-		"unit":
-			cue="back" if idx in tower.roster else "equip"
-			tower.toggle(idx)
+		"unit":tower.toggle(idx)
 		"slot":tower.swap_at(idx)
 		"save":
 			if not tower.saves[idx].is_empty() and pending_save!=idx:
@@ -149,18 +145,15 @@ func route(cmd:String):
 				note("再点一次确认覆盖阵容 %d"%(idx+1))
 			else:
 				var msg=tower.store_preset(idx)
-				cue="lock" if msg.begins_with("已保存") else "blocked"
 				note(msg)
 				pending_save=-1
-		"load":
-			cue="blocked" if tower.saves[idx].is_empty() else "lock"
-			note(tower.load_preset(idx))
+		"load":note(tower.load_preset(idx))
 		"all":tower.roster=Tower.DEFAULT.duplicate()
 		"empty":tower.roster=[]
 		"suggest":tower.roster=Tower.stage(tower.level).loadout.duplicate()
 		"challenge":
 			if tower.roster.is_empty():
-				sound("blocked")
+				sound("click")
 				note("请先选一名出战士兵")
 				return
 			save_error=not tower.save()
@@ -171,7 +164,7 @@ func route(cmd:String):
 			menu("prepare")
 		"exit":get_tree().quit()
 		_:return
-	sound(cue)
+	sound("click")
 	ui.queue_redraw()
 
 func apply_audio():
@@ -210,7 +203,6 @@ func toggle_settings():
 	if screen=="battle":
 		if settings_open:was_paused=pause
 		set_battle_paused(settings_open or was_paused)
-	sound("tap" if settings_open else "back")
 	ui.clear_hover()
 	ui.boxes.clear()
 	ui.queue_redraw()
@@ -234,7 +226,6 @@ func settings_input(e):
 	elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
 		if not e.pressed:
 			if drag in SLIDERS:
-				if drag=="volume" and not mute:sound("tap")
 				drag=""
 				save_audio()
 			return
@@ -244,9 +235,13 @@ func settings_input(e):
 				drag=control
 				adjust_volume(e.position.x)
 			"mute","music_mute":handle(control)
-			"close_settings","done":toggle_settings()
+			"close_settings","done":
+				sound("click")
+				toggle_settings()
 			_:
-				if not UI.SETTINGS.has_point(e.position):toggle_settings()
+				if not UI.SETTINGS.has_point(e.position):
+					sound("click")
+					toggle_settings()
 
 func sound(n):
 	sfx.play(n)
@@ -351,9 +346,9 @@ func choose(i,source):
 	i=tower.roster[i]
 	ui.suppress_hover()
 	held=source
+	sound("click")
 	b.press(i)
 	if b.cooldown[0]<=0:
-		sound("blocked")
 		note("本轮人口不足" if b.left[0]<Battle.UNITS[i].food else "金币不足")
 	ui.queue_redraw()
 
@@ -371,6 +366,7 @@ func set_battle_paused(frozen:bool):
 
 func handle(cmd):
 	if cmd=="settings":
+		sound("click")
 		toggle_settings()
 		return
 	if cmd in ["mute","music_mute"]:
@@ -378,7 +374,7 @@ func handle(cmd):
 		else:music_mute=not music_mute
 		apply_audio()
 		save_audio()
-		if settings_open and cmd=="mute" and not mute:sound("tap")
+		if settings_open:sound("click")
 		return
 	if screen!="battle" or cmd in ["prepare","next","title","stages"]:
 		route(cmd)
@@ -389,22 +385,22 @@ func handle(cmd):
 	if result:return
 	if cmd=="pause":
 		set_battle_paused(not pause)
-		sound("back" if pause else "tap")
+		sound("click")
 		return
 	if pause:return
 	if cmd=="speed":
 		rate=3-rate
-		sound("tap")
+		sound("click")
 	if not b.wave:return
 	match cmd:
 		"front":
 			follow=true
 			set_scroll(front())
-			sound("tap")
+			sound("click")
 		"act":
 			if b.rally(0):sound("rally");note("全军战吼   攻速和移速提升 35%   减伤 25%")
 			else:
-				sound("blocked")
+				sound("click")
 				note("战吼还需 %d 秒"%ceili(b.shout[0]) if b.shout[0]>.00001 else "等待友军出场")
 
 func set_scroll(x):
@@ -435,15 +431,6 @@ func pan_map(x):
 	set_scroll((x-UI.MAP.position.x)/UI.MAP.size.x*Battle.WORLD-Battle.VIEW*.5)
 
 func _input(e):
-	if e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_MIDDLE]:
-		# Navigation stops the preceding scene's sounds. Play the physical click
-		# afterwards, once, including when no control handled this event.
-		sfx.handling_click=true
-		_dispatch_input(e)
-		sfx.handling_click=false
-		var button="middle" if e.button_index==MOUSE_BUTTON_MIDDLE else "mouse"
-		sound(button+("_down" if e.pressed else "_up"))
-		return
 	_dispatch_input(e)
 
 func _dispatch_input(e):
@@ -640,9 +627,7 @@ func tick():
 	if result:return
 	seconds+=Battle.STEP
 	alert_time-=Battle.STEP
-	var waiting=b.shout[0]>.00001
 	b.advance()
-	if waiting and b.shout[0]<=.00001:sound("ready")
 	if b.won>=0:
 		release_order()
 		result=true

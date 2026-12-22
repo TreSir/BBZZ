@@ -1,15 +1,13 @@
 extends Node
 
-# All clips are single recordings, played at their original pitch and speed.
+# Every clip is played at its original pitch and speed.
+# All pointer and keyboard actions share one UI click; battle cues keep their own clips.
 # [gain in dB, minimum real time between triggers in ms, channel group]
-enum { FIELD, CUE, UI, MOUSE }
+enum { FIELD, CUE, UI }
 const BANK={
-	"mouse_down":[-7,0,MOUSE], "mouse_up":[-13,0,MOUSE],
-	"middle_down":[-9,0,MOUSE], "middle_up":[-13,0,MOUSE],
-	"tap":[-10,45,UI], "back":[-11,45,UI], "lock":[-10,65,UI],
-	"equip":[-11,58,UI], "blocked":[-10,420,UI],
+	"click":[-9,55,UI],
 	"tick":[-12,250,CUE], "start":[-6,350,CUE], "pay":[-6,500,CUE],
-	"rally":[-4,600,CUE], "ready":[-10,800,CUE], "evolve":[-9,1350,CUE],
+	"rally":[-4,600,CUE], "evolve":[-9,1350,CUE],
 	"warning":[-9,4200,CUE], "break":[-10,700,CUE],
 	"victory":[-5,800,CUE], "defeat":[-6,800,CUE], "draw":[-7,800,CUE],
 	"step":[-21,265,FIELD], "fall":[-19,335,FIELD],
@@ -22,11 +20,10 @@ const BANK={
 	"stomp":[-10,560,FIELD], "cannon":[-11,340,FIELD], "burst":[-12,325,FIELD],
 	"siege":[-13,340,FIELD],
 }
-const VARIANTS={"step":3,"blade":2,"paw":2,"equip":2,"mouse_down":3,"mouse_up":3}
+const VARIANTS={"step":3,"blade":2,"paw":2}
 const HIT=["shield","blade","spark","slam","paw","thrust","pierce","knife","splash","tusk"]
 const BATTLE=preload("res://scripts/battle.gd")
-var pools=[[],[],[],[]]
-var handling_click=false
+var pools=[[],[],[]]
 var clips={}
 var next_allowed={}
 var sequence={}
@@ -47,8 +44,8 @@ func _ready():
 			var clip=load("res://audio/"+key+suffix+".wav") as AudioStreamWAV
 			variations.append(clip)
 		clips[key]=variations
-	for group in [FIELD,CUE,UI,MOUSE]:
-		for i in [9,6,3,6][group]:
+	for group in [FIELD,CUE,UI]:
+		for i in [9,6,3][group]:
 			var player=AudioStreamPlayer.new()
 			player.bus="Battle" if group==FIELD else "Effects"
 			add_child(player)
@@ -86,7 +83,6 @@ func play(key:String, gain:=0.0):
 	var spec=BANK[key]
 	var group=spec[2]
 	if frozen and group in [FIELD,CUE]:return
-	if handling_click and key in ["tap","back","equip","lock"]:return
 	var now=Time.get_ticks_msec()
 	var gate=key
 	if key in ["rally","evolve"] and gain<0.:
@@ -129,8 +125,6 @@ func march(actors:Array,camera:float):
 func battle_event(kind,s,other,camera:float):
 	if not enabled or frozen:return
 	match kind:
-		"spawn":
-			if s.team==0:play("equip")
 		"pay":play("pay")
 		"boost":
 			if s.team:at("rally",s.x,camera,-10.)

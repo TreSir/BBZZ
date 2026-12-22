@@ -38,7 +38,7 @@ func test():
 		mix.play(key)
 		expect(mix.next_allowed.has(key),"play "+key)
 	mix.stop_all()
-	expect(count==53,"clip count")
+	expect(count==39,"clip count")
 	game.reset()
 	game.handle("pause")
 	expect(mix.frozen,"pause")
@@ -57,6 +57,7 @@ func test():
 	AudioServer.add_bus_effect(bus,record)
 	record.set_recording_active(true)
 	game.route("play")
+	expect(mix.next_allowed.has("click"),"ui click")
 	await create_timer(.28).timeout
 	game.route("climb")
 	await create_timer(.32).timeout
@@ -72,7 +73,7 @@ func test():
 		game.choose(k,"test")
 		game.release_order()
 		await create_timer(.18).timeout
-	expect(mix.next_allowed.has("equip") and mix.next_allowed.has("step"),"spawn and march")
+	expect(mix.next_allowed.has("step") and not mix.next_allowed.has("equip"),"march without spawn chime")
 	game.rate=2
 	await create_timer(4.6).timeout
 	for t in 2:

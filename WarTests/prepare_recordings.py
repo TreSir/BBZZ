@@ -54,22 +54,10 @@ def cut(name, role, file, begin=0, length=1., fade=.045, threshold=.055):
     rows.append(f"| {role} | `{name}.wav` | {credit} | {begin+skip/sr:.3f} – {begin+length:.3f} |")
     print(name,round(len(x)/rate,2),round(20*np.log10(max(abs(x))),1))
 
-for suffix,down,up in [("",.105,.201),("2",.957,1.033),("3",1.089,1.175)]:
-    cut("mouse_down"+suffix,"鼠标按下","347544.mp3",down,.072,.015,.12)
-    cut("mouse_up"+suffix,"鼠标松开","347544.mp3",up,.063,.015,.14)
-cut("middle_down","中键按下","347544.mp3",1.832,.094,.02,.12)
-cut("middle_up","中键松开","347544.mp3",1.955,.084,.02,.12)
-cut("tap","键盘确认","wood clap 2",.23,.15,.035)
-cut("back","返回与移除","wood on wood 2",.65,.21)
-cut("equip","上阵与招募","ratchet1",.33,.24)
-cut("equip2","招募变化","ratchet1",1.38,.26)
-cut("lock","保存与确认","clink thud",0,.39)
-cut("blocked","资源或条件不足","thuds",.54,.69)
 cut("tick","倒数","wood hammering",1,.35)
 cut("start","开战","wood on wood thuds",3.56,.46)
 cut("pay","军饷","coin_drop.wav",.41,.85)
 cut("rally","战吼号角",539956,0,2.24,.58)
-cut("ready","战吼可用","dull ping",.18,.41)
 cut("step","雪地行军",613849,0,.43)
 cut("step2","雪地行军",613849,.97,.49)
 cut("step3","雪地行军",613849,1.86,.47)
@@ -105,12 +93,30 @@ cut("victory","胜利鼓声",522613,0,2.65,.22)
 cut("defeat","败退与装备散落","loud clatter",0,1.57,.22)
 cut("draw","平局","wood clatter",0,1.06,.15)
 
+# Unified UI click comes from Softline UI Sounds FREE (Cozy Chunky). The pack is not kept in
+# this repository, so the shipped click.wav stays as-is unless the source is available locally.
+click_src = root.parent/".tools/sfx-audition/softline/Softline_UI_Sounds_FREE/Cozy_Chunky/WAV/cozychunky_button_click_01.wav"
+if click_src.exists():
+    x,sr=sf.read(click_src,always_2d=True)
+    x=x.mean(axis=1)
+    x=x[:np.flatnonzero(abs(x)>abs(x).max()*10**(-60/20))[-1]+int(.012*sr)]
+    d=gcd(sr,44100)
+    x=resample_poly(x,44100//d,sr//d)
+    x*=10**(-1.4/20)/max(abs(x))
+    k=int(.002*44100); x[:k]*=np.linspace(0,1,k)
+    k=int(.008*44100); x[-k:]*=np.linspace(1,0,k)
+    sf.write(dest/"click.wav",x,44100,subtype="PCM_16")
+    print("click",round(len(x)/44100,2),round(20*np.log10(max(abs(x))),1))
+rows.insert(0,"| 统一界面点击 | `click.wav` | [The Cooked Works · Softline UI Sounds FREE（Cozy Chunky · button click）](https://the-cooked-works.itch.io/softline-ui-sounds-free) | 素材自带单发 |")
+
 (src/"used.json").write_text(json.dumps(sorted(used),indent=2))
-head="""# 雪岭之巅 · 实录音效来源
+head="""# 雪岭之巅 · 音效来源
 
-以下素材的发布页均标注 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.zh-hans)。鼠标按键取自 SoundOfYouTube 收录的 Freesound #347544，其余 Freesound 素材使用公开的 OGG 试听文件，OpenGameArt 使用下载包。PDSounds 的水声由 ezwa 录制，Independent.nu 的撞击声与木裂声通过 OpenGameArt 收录。
+界面统一点击音 `click.wav` 取自 The Cooked Works 的 Softline UI Sounds FREE（Cozy Chunky · button click），按素材许可可用于游戏成品、无需署名，但不单独再分发素材文件。该音由作者合成制作，不是实录。
 
-每个游戏文件只取一段录音。处理包括截取、去除低频杂音、转为 44.1 kHz 单声道、调整电平和淡入淡出。保留原速和音高。法术使用真实物件的挥动、金属敲击和水花拟音。战吼来自塑料水管吹奏，原作者加过混响。鼓点来自厨房打击录音。没有人声配音。
+其余游戏音效均为实录音频，发布页均标注 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.zh-hans)。Freesound 素材使用公开的 OGG 试听文件，OpenGameArt 使用下载包；PDSounds 的水声由 ezwa 录制，Independent.nu 的撞击声与木裂声通过 OpenGameArt 收录。
+
+每个实录音效只取一段录音，处理包括截取、去除低频杂音、转为 44.1 kHz 单声道、调整电平和淡入淡出，保留原速和音高。法术使用真实物件的挥动、金属敲击和水花拟音。战吼来自塑料水管吹奏，原作者加过混响。鼓点来自厨房打击录音。没有人声配音。
 
 | 用途 | 游戏文件 | 作者与原始素材 | 截取范围（秒） |
 |---|---|---|---|
