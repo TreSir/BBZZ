@@ -1,0 +1,68 @@
+extends SceneTree
+const Rules=preload("res://scripts/battle.gd")
+var errors=0
+func expect(ok,what):
+	if not ok:
+		printerr("FAIL ",what)
+		errors+=1
+func _initialize():
+	var b=Rules.new()
+	b.start()
+	b.rng.seed=71
+	b.press(0)
+	for j in 45:b.advance()
+	expect(b.history[0].slice(0,4)==[4,0,0,0] and b.gold[0]==360 and b.income[0]==636 and b.left[0]==52,"4 shields")
+	b.press(2)
+	for j in 59:b.advance()
+	expect(b.history[0].slice(0,4)==[4,0,4,0] and b.gold[0]==60 and b.income[0]==668 and b.left[0]==44,"4 mages")
+	b.release()
+	for j in 795:b.advance()
+	expect(b.ticks==899 and b.gold[0]==60,"no trickle")
+	b.advance()
+	expect(b.wave==2 and b.ticks==900 and b.gold[0]==728 and b.left[0]==60 and not b.pressed,"30s exact, no interest, hold")
+	b.press(3)
+	b.advance()
+	expect(b.gold[0]==608 and b.income[0]==676 and b.left[0]==57,"restart")
+	b.left[0]=1
+	for j in 30:b.advance()
+	expect(b.gold[0]==608,"population gate")
+	b.press(1)
+	b.advance()
+	expect(b.gold[0]==578 and b.left[0]==0,"cheaper fallback")
+	b=Rules.new()
+	b.start()
+	b.press(3)
+	var s=b.team[0][0]
+	b.release()
+	b.gold[1]=0
+	var foe=b.team[1][0]
+	b.hurt(foe,9999,s)
+	b.cooldown[1]=0.
+	b.gold[1]=600
+	b.recruit(1)
+	b.gold[1]=0
+	b.hurt(b.team[1][1],9999,s)
+	for j in 359:b.advance()
+	expect(s.credit==2 and not s.evo,"survival threshold")
+	for j in 2:b.advance()
+	expect(s.evo==1 and s.cap==Rules.UNITS[3].hp+50 and b.evolved[0]==1,"evolves once")
+	b.press(3)
+	b.advance()
+	expect(not b.team[0][1].evo,"no inherited evolution")
+	b.release()
+	b.shout[0]=0.
+	expect(b.rally(0) and not b.rally(0),"shout cooldown")
+	for j in 151:b.advance()
+	expect(s.buff==0. and b.shout[0]>39.,"buff expires")
+	b=Rules.new()
+	b.start()
+	b.press(0)
+	b.release()
+	b.team=[[],[]]
+	b.ticks=17999
+	b.wave=20
+	b.towers[0]-=1
+	b.advance()
+	expect(b.won==1 and b.elapsed==600.,"time limit")
+	print("Rules: ",errors," errors")
+	quit(errors)

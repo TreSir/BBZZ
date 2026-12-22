@@ -1,0 +1,31 @@
+# 暴兵战争 · 雪岭之巅
+
+用 Godot 4.5.1 开发的单人爬塔策略游戏。选择十种兵种组成阵容，招募部队、积累收入，找准时机发动战吼，攻破对方的水晶。
+
+## 运行
+
+用 Godot 4.5.1 导入 [War/project.godot](War/project.godot)，等待首次资源导入完成后按 F5。Windows 用户也可以把 `godot.exe` 加入 PATH，然后双击 [PlayWar.cmd](PlayWar.cmd)。
+
+在仓库根目录也可以运行以下命令。
+
+```sh
+godot --headless --path War --import
+godot --path War
+```
+
+选择「开始游戏」→「爬塔」→ 关卡 →「开始挑战」。点击头像或按 Q 到 P 招募，空格发动战吼，Tab 切换倍速，Esc 暂停。背景音乐默认关闭，可从齿轮菜单单独开启。
+
+## 开发与测试
+
+- [玩法说明](War/玩法说明.md)涵盖操作、阵容、存档和关卡规则。
+- [核心玩法策划案](暴兵战争-核心玩法策划案-v0.3.md)和[美术资源说明](美术资源与生图提示词-v0.3.md)记录设计与素材。
+- [试玩检查](WarTests/试玩检查.md)列出战斗规则、输入和性能测试。先完成首次导入，再从仓库根目录运行测试。
+- [音效来源](War/audio/来源.md)记录实录音效的出处和剪辑范围。游戏已包含处理后的音频。需要重新剪辑时，可安装 NumPy、SciPy 和 SoundFile 后运行 `python WarTests/prepare_recordings.py`。
+
+```sh
+godot --headless --path War --script ../WarTests/rules.gd
+godot --headless --path War --script ../WarTests/collision.gd
+godot --headless --path War --script ../WarTests/climb.gd
+godot --headless --path War --script ../WarTests/recordings.gd -- --scratch
+godot --path War --resolution 1600x900 --audio-driver Dummy --script ../WarTests/mouse_audio.gd -- --scratch
+```

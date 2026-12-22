@@ -1,0 +1,721 @@
+extends Node2D
+const Battle=preload("res://scripts/battle.gd")
+const Actor=preload("res://scripts/soldier.gd")
+const UI=preload("res://scripts/ui.gd")
+const Tower=preload("res://scripts/tower.gd")
+const Landscape=preload("res://scripts/landscape.gd")
+var land=Landscape.new()
+var tower=Tower.new()
+var screen="title"
+var perf_mode=false
+var pending_save=-1
+var show_fps=false
+var last_fps=0
+var frames=0
+var fps_clock=0.
+var fx_free=[]
+var all_actors=[]
+var cam_prev=0.
+var cam_now=0.
+var cam_display=0.
+var save_error=false
+const KEYSET=[KEY_Q,KEY_W,KEY_E,KEY_R,KEY_T,KEY_Y,KEY_U,KEY_I,KEY_O,KEY_P]
+var b
+const PAN=Battle.WORLD-Battle.VIEW
+var field=Node2D.new()
+var fx=Node2D.new()
+var ui=UI.new()
+var sprites={}
+var effects=[]
+var fallen=[]
+var pause=false
+var rate=1
+var mute=false:
+	set(value):
+		mute=value
+		sfx.enabled=not value and not check
+var volume=100
+var music_volume=45
+var music_mute=true
+var music=AudioStreamPlayer.new()
+const SLIDERS=["volume","music_volume"]
+var settings_open=false
+var was_paused=false
+var audio_path="user://audio.cfg"
+var toast=""
+var ttl=0.
+var seconds=0.
+var sfx=preload("res://scripts/sfx.gd").new()
+var result=false
+var check=false:
+	set(value):
+		check=value
+		sfx.enabled=not value and not mute
+var countdown=3.
+var held=""
+var pool={}
+var warm=0
+var scroll=0.
+var follow=true
+var drag=""
+var accumulator=0.
+var alert_time=0.
+var toast_limit=0.
+
+func _ready():
+	perf_mode="--benchmark" in OS.get_cmdline_user_args()
+	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(land)
+	add_child(field)
+	add_child(fx)
+	fx.z_index=2000
+	fx.draw.connect(paint_fx)
+	ui.game=self
+	add_child(ui)
+	ui.z_index=3000
+	add_child(sfx)
+	music.stream=preload("res://audio/snow_pass.ogg")
+	music.stream.loop=true
+	music.bus=&"Music"
+	add_child(music)
+	if "--scratch" in OS.get_cmdline_user_args():
+		tower.save_path="user://smoke_snow.cfg"
+		audio_path="user://smoke_audio.cfg"
+	load_audio()
+	tower.restore()
+	reset(false)
+	menu("title")
+
+func menu(next):
+	if settings_open:toggle_settings()
+	if pause:set_battle_paused(false)
+	release_order()
+	stop_sounds()
+	if screen=="battle" and next!="battle":
+		for o in sprites.values():recycle(o)
+		for item in fallen:recycle(item[0])
+		sprites.clear()
+		all_actors.clear()
+		fallen.clear()
+		effects.clear()
+	screen=next
+	if not perf_mode:
+		Engine.max_fps=240 if screen=="battle" else 60
+	tower.slot=-1
+	pending_save=-1
+	ttl=0.
+	pause=false
+	result=false
+	drag=""
+	field.visible=screen=="battle"
+	fx.visible=field.visible
+	land.visible=field.visible
+	land.set_weather(field.visible)
+	ui.clear_hover()
+	ui.boxes.clear()
+	ui.queue_redraw()
+	queue_redraw()
+
+func route(cmd:String):
+	var parts=cmd.split("_")
+	var idx=int(parts[1]) if parts.size()>1 else -1
+	if parts[0]!="save":pending_save=-1
+	tower.slot=tower.slot if parts[0]=="slot" else -1
+	var cue="tap"
+	match parts[0]:
+		"play","modes":
+			menu("modes")
+		"climb","stages":
+			if cmd=="climb":tower.level=tower.unlocked
+			tower.page=Tower.chapter(tower.level)
+			menu("stages")
+		"title":
+			cue="back"
+			if not tower.roster.is_empty():tower.save()
+			menu("title")
+		"prepare":menu("prepare")
+		"page":tower.page=clampi(idx,0,Tower.chapter(tower.unlocked))
+		"level":
+			if idx>=1 and idx<=tower.unlocked:
+				tower.level=idx
+				menu("prepare")
+		"unit":
+			cue="back" if idx in tower.roster else "equip"
+			tower.toggle(idx)
+		"slot":tower.swap_at(idx)
+		"save":
+			if not tower.saves[idx].is_empty() and pending_save!=idx:
+				pending_save=idx
+				note("再点一次确认覆盖阵容 %d"%(idx+1))
+			else:
+				var msg=tower.store_preset(idx)
+				cue="lock" if msg.begins_with("已保存") else "blocked"
+				note(msg)
+				pending_save=-1
+		"load":
+			cue="blocked" if tower.saves[idx].is_empty() else "lock"
+			note(tower.load_preset(idx))
+		"all":tower.roster=Tower.DEFAULT.duplicate()
+		"empty":tower.roster=[]
+		"suggest":tower.roster=Tower.stage(tower.level).loadout.duplicate()
+		"challenge":
+			if tower.roster.is_empty():
+				sound("blocked")
+				note("请先选一名出战士兵")
+				return
+			save_error=not tower.save()
+			reset()
+			return
+		"next":
+			tower.level=mini(tower.unlocked,tower.level+1)
+			menu("prepare")
+		"exit":get_tree().quit()
+		_:return
+	sound(cue)
+	ui.queue_redraw()
+
+func apply_audio():
+	var effects_bus=AudioServer.get_bus_index(&"Effects")
+	var music_bus=AudioServer.get_bus_index(&"Music")
+	AudioServer.set_bus_volume_db(effects_bus,linear_to_db(volume*.01))
+	AudioServer.set_bus_mute(effects_bus,mute)
+	AudioServer.set_bus_volume_db(music_bus,linear_to_db(music_volume*.01))
+	AudioServer.set_bus_mute(music_bus,music_mute)
+	if music_mute:music.stop()
+	elif not perf_mode and not music.playing:music.play()
+	if mute:stop_sounds()
+	ui.queue_redraw()
+
+func load_audio():
+	var cfg=ConfigFile.new()
+	if cfg.load(audio_path)==OK:
+		volume=clampi(int(cfg.get_value("audio","volume",100)),1,100)
+		mute=bool(cfg.get_value("audio","mute",false))
+		music_volume=clampi(int(cfg.get_value("audio","music_volume",45)),1,100)
+		music_mute=not bool(cfg.get_value("audio","music_enabled",false))
+	apply_audio()
+
+func save_audio():
+	var cfg=ConfigFile.new()
+	cfg.set_value("audio","volume",volume)
+	cfg.set_value("audio","mute",mute)
+	cfg.set_value("audio","music_volume",music_volume)
+	cfg.set_value("audio","music_enabled",not music_mute)
+	if cfg.save(audio_path)!=OK:push_warning("声音设置保存失败")
+
+func toggle_settings():
+	if drag in SLIDERS:save_audio()
+	settings_open=not settings_open
+	drag=""
+	if screen=="battle":
+		if settings_open:was_paused=pause
+		set_battle_paused(settings_open or was_paused)
+	sound("tap" if settings_open else "back")
+	ui.clear_hover()
+	ui.boxes.clear()
+	ui.queue_redraw()
+
+func adjust_volume(x):
+	var v=clampi(roundi((x-UI.VOLUME.position.x)*100./UI.VOLUME.size.x),0,100)
+	if drag=="music_volume":
+		music_mute=v==0
+		if not music_mute:music_volume=v
+	else:
+		mute=v==0
+		if not mute:volume=v
+	apply_audio()
+
+func settings_input(e):
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_ESCAPE:toggle_settings()
+		elif e.keycode==KEY_M:handle("mute")
+	elif e is InputEventMouseMotion and drag in SLIDERS:
+		adjust_volume(e.position.x)
+	elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
+		if not e.pressed:
+			if drag in SLIDERS:
+				if drag=="volume" and not mute:sound("tap")
+				drag=""
+				save_audio()
+			return
+		var control=ui.at(e.position)
+		match control:
+			"volume","music_volume":
+				drag=control
+				adjust_volume(e.position.x)
+			"mute","music_mute":handle(control)
+			"close_settings","done":toggle_settings()
+			_:
+				if not UI.SETTINGS.has_point(e.position):toggle_settings()
+
+func sound(n):
+	sfx.play(n)
+
+func stop_sounds():
+	sfx.stop_all()
+
+func _exit_tree():
+	music.stop()
+	if not check:
+		stop_sounds()
+		OS.delay_msec(90)
+func reset(audible:=true):
+	menu("battle")
+	cam_prev=0.
+	cam_now=0.
+	cam_display=0.
+	all_actors.clear()
+	land.reset_field()
+	for o in sprites.values():recycle(o)
+	for item in fallen:recycle(item[0])
+	countdown=3.
+	held=""
+	sprites.clear()
+	effects.clear()
+	fallen.clear()
+	b=Battle.new()
+	b.configure(tower.level,tower.roster)
+	b.rng.randomize()
+	b.event.connect(on_event)
+	result=false
+	pause=false
+	seconds=0.
+	ttl=0.
+	if audible:sound("tick")
+	accumulator=0.
+	alert_time=0.
+	toast_limit=0.
+	rate=1
+	follow=true
+	drag=""
+	set_scroll(0.)
+	fx.queue_redraw()
+	ui.queue_redraw()
+
+func note(msg):
+	toast=msg
+	ttl=1.65
+
+func recycle(o):
+	var key=o.s.team*Battle.SLOTS+o.s.type
+	if not pool.has(key):pool[key]=[]
+	if pool[key].size()>=40:
+		o.queue_free()
+		return
+	o.recycle()
+	pool[key].append(o)
+
+func spawn(s):
+	var key=s.team*Battle.SLOTS+s.type
+	var o
+	if pool.has(key) and not pool[key].is_empty():
+		o=pool[key].pop_back()
+		o.reuse(s)
+	else:
+		o=Actor.new()
+		field.add_child(o)
+		o.setup(s)
+	sprites[s.id]=o
+	all_actors.append(o)
+
+func warm_up():
+	if warm>=40:return
+	var s=Battle.Soldier.new()
+	s.team=int(warm/10.)%2
+	s.dir=1 if s.team==0 else -1
+	s.type=warm%10
+	s.id=warm
+	s.hp=Battle.UNITS[s.type].hp
+	s.cap=s.hp
+	var o=Actor.new()
+	field.add_child(o)
+	o.setup(s)
+	recycle(o)
+	warm+=1
+
+func release_order():
+	held=""
+	if b:b.release()
+	ui.queue_redraw()
+
+func _notification(what):
+	if drag in SLIDERS and what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		save_audio()
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and tower and not tower.roster.is_empty():tower.save()
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		drag=""
+		release_order()
+
+func choose(i,source):
+	if pause or result or not b.wave or i>=tower.roster.size():return
+	i=tower.roster[i]
+	ui.suppress_hover()
+	held=source
+	b.press(i)
+	if b.cooldown[0]<=0:
+		sound("blocked")
+		note("本轮人口不足" if b.left[0]<Battle.UNITS[i].food else "金币不足")
+	ui.queue_redraw()
+
+func set_battle_paused(frozen:bool):
+	release_order()
+	pause=frozen
+	drag=""
+	ttl=0.
+	ui.clear_hover()
+	sfx.freeze(frozen)
+	for snow in land.flakes:snow.speed_scale=0. if frozen else 1.
+	for actor in field.get_children():
+		if actor.sparks:actor.sparks.speed_scale=0. if frozen else 1.
+	ui.queue_redraw()
+
+func handle(cmd):
+	if cmd=="settings":
+		toggle_settings()
+		return
+	if cmd in ["mute","music_mute"]:
+		if cmd=="mute":mute=not mute
+		else:music_mute=not music_mute
+		apply_audio()
+		save_audio()
+		if settings_open and cmd=="mute" and not mute:sound("tap")
+		return
+	if screen!="battle" or cmd in ["prepare","next","title","stages"]:
+		route(cmd)
+		return
+	if cmd=="reset":
+		reset()
+		return
+	if result:return
+	if cmd=="pause":
+		set_battle_paused(not pause)
+		sound("back" if pause else "tap")
+		return
+	if pause:return
+	if cmd=="speed":
+		rate=3-rate
+		sound("tap")
+	if not b.wave:return
+	match cmd:
+		"front":
+			follow=true
+			set_scroll(front())
+			sound("tap")
+		"act":
+			if b.rally(0):sound("rally");note("全军战吼   攻速和移速提升 35%   减伤 25%")
+			else:
+				sound("blocked")
+				note("战吼还需 %d 秒"%ceili(b.shout[0]) if b.shout[0]>.00001 else "等待友军出场")
+
+func set_scroll(x):
+	scroll=clampf(x,0.,PAN)
+	cam_prev=scroll
+	cam_now=scroll
+	show_camera(scroll)
+	ui.queue_redraw()
+
+func show_camera(x:float):
+	cam_display=x
+	field.position.x=-x
+	fx.position.x=-x
+	land.pan(x)
+
+func front():
+	var lead=Battle.GATE
+	var rival=Battle.WORLD-Battle.GATE
+	for s in b.team[0]:lead=maxf(lead,s.x)
+	for s in b.team[1]:rival=minf(rival,s.x)
+	var aim=lead+180.
+	if b.team[0].is_empty():aim=minf(scroll+Battle.VIEW*.5,rival-140.)
+	elif rival-lead<750.:aim=(lead+rival)*.5
+	return clampf(aim-Battle.VIEW*.5,0.,PAN)
+
+func pan_map(x):
+	follow=false
+	set_scroll((x-UI.MAP.position.x)/UI.MAP.size.x*Battle.WORLD-Battle.VIEW*.5)
+
+func _input(e):
+	if e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_MIDDLE]:
+		# Navigation stops the preceding scene's sounds. Play the physical click
+		# afterwards, once, including when no control handled this event.
+		sfx.handling_click=true
+		_dispatch_input(e)
+		sfx.handling_click=false
+		var button="middle" if e.button_index==MOUSE_BUTTON_MIDDLE else "mouse"
+		sound(button+("_down" if e.pressed else "_up"))
+		return
+	_dispatch_input(e)
+
+func _dispatch_input(e):
+	if e is InputEventMouse:
+		ui.mouse=e.position
+		ui.queue_redraw()
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F3:
+		show_fps=not show_fps
+		ui.queue_redraw()
+		return
+	if settings_open:
+		settings_input(e)
+		return
+	if screen!="battle":
+		if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+			ui.suppress_hover()
+			var cmd=ui.at(e.position)
+			if cmd is String:handle(cmd)
+		elif e is InputEventKey and e.pressed and not e.echo:
+			if e.keycode==KEY_ESCAPE:
+				match screen:
+					"prepare":route("stages")
+					"stages":route("modes")
+					"modes":route("title")
+			elif e.keycode in [KEY_ENTER,KEY_SPACE]:
+				match screen:
+					"title":route("play")
+					"modes":route("climb")
+					"stages":
+						var first=tower.page*6+1
+						route("level_%d"%clampi(tower.level,first,mini(first+5,tower.unlocked)))
+					"prepare":route("challenge")
+		return
+	if e is InputEventMouseButton:
+		if not e.pressed:
+			if e.button_index==MOUSE_BUTTON_LEFT and held=="mouse":release_order()
+			drag=""
+			return
+		if e.button_index!=MOUSE_BUTTON_LEFT:return
+		var id=ui.at(e.position)
+		if pause and (id is int or id in ["act","map","front"]):return
+		ui.suppress_hover()
+		if id is int:choose(id,"mouse")
+		elif id is String and id!="map":handle(id)
+		elif b.wave and not pause and not result:
+			if id=="map":
+				drag="map"
+				pan_map(e.position.x)
+			elif e.position.y<UI.BOTTOM:drag="field"
+	if e is InputEventMouseMotion and held=="mouse" and not is_same(ui.at(e.position),tower.roster.find(b.selected[0])):
+		release_order()
+	if e is InputEventMouseMotion and not drag.is_empty() and not pause and not result:
+		if drag=="map":pan_map(e.position.x)
+		elif absf(e.relative.x)>0:
+			follow=false
+			set_scroll(scroll-e.relative.x)
+	if e is InputEventKey and not e.echo:
+		var idx=KEYSET.find(e.physical_keycode)
+		if not e.pressed:
+			if idx>=0 and held==str(idx):release_order()
+			return
+		if result:
+			if e.keycode in [KEY_ENTER,KEY_SPACE]:route("next" if b.won==0 else "prepare")
+			elif e.keycode==KEY_ESCAPE:route("prepare")
+			return
+		if e.keycode==KEY_ESCAPE:handle("pause");return
+		if pause:return
+		if idx>=0:choose(idx,str(idx))
+		match e.keycode:
+			KEY_SPACE,KEY_ENTER:handle("act")
+			KEY_F:handle("front")
+			KEY_TAB:handle("speed")
+			KEY_M:handle("mute")
+
+func on_event(kind,s,other,value):
+	sfx.battle_event(kind,s,other,cam_display)
+	match kind:
+		"spawn":spawn(s)
+		"fall":
+			all_actors.erase(sprites[s.id])
+			sprites[s.id].fall()
+			fallen.append([sprites[s.id],seconds])
+			sprites.erase(s.id)
+			add_fx("dust",s,null,.36)
+		"pay":
+			note("军饷到账  +%d     出兵名额已补满"%value)
+		"evolve":
+			add_fx(kind,s,null,.72,1)
+			if not s.team and seconds>toast_limit:
+				note("小雪怪进化为狂暴雪怪！")
+				toast_limit=seconds+4.
+		"hit":
+			add_fx("strike",other,s,.27,value)
+			if s.type==3:add_fx("slam",other,s,.48,s.evo)
+		"bolt","arrow","seed":
+			add_fx(kind,s,other,value)
+		"heal":add_fx(kind,s,null,.47)
+		"stomp":add_fx(kind,s,null,.53)
+		"blink":add_fx(kind,s,null,.35)
+		"cannon":
+			var origin=Vector2(Battle.GATE if s.team==1 else Battle.WORLD-Battle.GATE,288)
+			fx_push(kind,origin,s,value,s.team,-s.dir)
+		"chain":add_fx(kind,s,other,.23)
+		"siege":
+			if s.team:alert_time=2.2
+			add_fx(kind,s,null,.34,value)
+		"defend":add_fx("guard",s,null,.24)
+		"boost":
+			if s.id%3==0:add_fx(kind,s,null,.65,value)
+		"dash":add_fx(kind,s,null,.24)
+func add_fx(kind,s,t,dur,v=0):
+	if effects.size()>=120 or absf(s.x-scroll-800.)>1250.:return
+	fx_push(kind,Vector2(s.x,s.y),t,dur,v,s.dir)
+
+func fx_push(kind,p,target,duration,value,dir):
+	var e=fx_free.pop_back() if not fx_free.is_empty() else [null,null,null,null,null,null,null]
+	e[0]=kind
+	e[1]=p
+	e[2]=target
+	e[3]=duration
+	e[4]=duration
+	e[5]=value
+	e[6]=dir
+	effects.append(e)
+
+func paint_fx():
+	for e in effects:
+		var k=e[0]
+		if e[1].x<scroll-420. or e[1].x>scroll+2020.:continue
+		var p=e[1]
+		var u=clampf(1.-(e[3]-accumulator)/e[4],0.,1.)
+		var a=1-u
+		var v=e[5]
+		var d=e[6]
+		var end=e[2]
+		var col=Color("a8edff") if v!=1 else Color("ff7b2d")
+		match k:
+			"cannon","arrow","seed":
+				var q=Vector2(end.x,end.y-39)
+				var start=p if k=="cannon" else p+Vector2(13*d,-47)
+				var tip=start.lerp(q,u)-Vector2(0,66*sin(PI*u))
+				var line=(q-start-Vector2(0,205*cos(PI*u))).normalized()
+				if k=="arrow":
+					fx.draw_line(tip-line*27,tip,Color("6e341d"),2.6,true)
+					fx.draw_colored_polygon([tip+line*7,tip-line*4+line.orthogonal()*4,tip-line*4-line.orthogonal()*4],Color("1a294e"))
+				else:
+					var c=Color("50f997") if k=="seed" else (Color("36caff") if v else Color("ff4b38"))
+					var r=11. if k=="cannon" else 5.
+					fx.draw_line(tip-line*40,tip,Color(c,.65),r,true)
+					fx.draw_circle(tip,r*1.8,Color(c,.38))
+					fx.draw_circle(tip,r,c)
+					fx.draw_circle(tip,r*.58,Color.WHITE)
+			"heal":
+				p.y-=55+45*u
+				fx.draw_line(p-Vector2(11,0),p+Vector2(11,0),Color("29e183",a),6)
+				fx.draw_line(p-Vector2(0,11),p+Vector2(0,11),Color("29e183",a),6)
+			"stomp","blink":
+				fx.draw_set_transform(p,0.,Vector2(1.,.4))
+				fx.draw_arc(Vector2.ZERO,18+u*(182 if k=="stomp" else 66),0,TAU,36,Color("ffa64b" if k=="stomp" else "ad63ff",a),8.*a,true)
+				fx.draw_set_transform(Vector2.ZERO)
+			"bolt","chain":
+				var q=Vector2(end.x,end.y-51)
+				var from=p+Vector2(25*d,-79)
+				if k=="chain":
+					fx.draw_line(from,q,Color("cd8bff",a),5,true)
+				else:
+					var tip=from.lerp(q,u)-Vector2(0,75*sin(PI*u))
+					fx.draw_line(tip,tip+Vector2(-d*33,9*cos(u*PI)),Color("8855e7"),6,true)
+					fx.draw_circle(tip,13,Color(.54,.2,1.,.35))
+					fx.draw_circle(tip,8,Color("9552eb"))
+					fx.draw_circle(tip,5,Color.WHITE)
+			"dash":
+				for j in 4:
+					var q=p-Vector2(d*30,20+j*16)
+					fx.draw_line(q,q-Vector2(d*(135-13*j)*a,0),Color("ffdb72",a),4)
+			"slam":
+				for j in 7:
+					var q=p+Vector2((j-3)*(12+u*17),0)
+					var tall=sin(u*PI)*(36+23*(j%2))
+					if tall>1:
+						var apex=q+Vector2((j-3)*9,-tall)
+						fx.draw_colored_polygon([q-Vector2(10,0),q+Vector2(10,0),apex],Color(col,a))
+						fx.draw_line(q,apex,Color(Color.WHITE,a),2)
+			"evolve","boost":
+				fx.draw_arc(p-Vector2(0,52),18+86*u,0,TAU,54,Color("ffca49" if k=="boost" else col,a),3*a,true)
+			"strike","siege","guard","dust":
+				if k=="siege":p.x=Battle.WORLD-Battle.GATE if d>0 else Battle.GATE
+				p.y-=48
+				for j in 7:
+					var r=Vector2.from_angle(j*.898)
+					fx.draw_line(p+r*(5+24*u),p+r*(15+32*u),Color("ffdc6a" if k!="dust" else "ffffff",a),4*a,true)
+				if v>=56 and k!="siege":ui.number(fx,p+Vector2(-22,-36-32*u),str(v),a)
+func tick():
+	if result:return
+	seconds+=Battle.STEP
+	alert_time-=Battle.STEP
+	var waiting=b.shout[0]>.00001
+	b.advance()
+	if waiting and b.shout[0]<=.00001:sound("ready")
+	if b.won>=0:
+		release_order()
+		result=true
+		if b.won==0:save_error=not tower.win()
+		stop_sounds()
+		if b.towers.has(0):sound("break")
+		sound(["victory","defeat","draw"][b.won])
+	for i in range(fallen.size()-1,-1,-1):
+		var progress=(seconds-fallen[i][1])/.31
+		if progress>=1.:
+			recycle(fallen[i][0])
+			fallen.remove_at(i)
+		else:fallen[i][0].fade(progress)
+	for i in range(effects.size()-1,-1,-1):
+		effects[i][3]-=Battle.STEP
+		if effects[i][3]<=0:
+			effects[i][2]=null
+			fx_free.append(effects[i])
+			effects.remove_at(i)
+	cam_prev=scroll
+	if follow:
+		var dest=front()
+		scroll=move_toward(scroll,dest,minf(27.,absf(dest-scroll)*.115))
+	cam_now=scroll
+	land.interact(b,seconds)
+
+func render_units(dt):
+	for o:Actor in all_actors:
+		var visible_now=o.s.x>=scroll-164 and o.s.x<scroll+1764
+		if o.visible!=visible_now:o.visible=visible_now
+		if visible_now:o.sync(dt,o.s.buff>0)
+	if not result:sfx.march(all_actors,cam_display)
+	ui.queue_redraw()
+
+func _process(delta):
+	if check:return
+	fps_clock+=delta
+	frames+=1
+	if fps_clock>=.5:
+		last_fps=roundi(frames/fps_clock)
+		frames=0
+		fps_clock=0.
+	ttl-=delta
+	if screen!="battle":
+		if screen=="prepare" or show_fps:ui.queue_redraw()
+		return
+	if not pause and not result:
+		RenderingServer.global_shader_parameter_set("battle_clock",seconds+accumulator+3.-countdown)
+	if not pause and countdown>0:
+		warm_up()
+		var previous=ceili(countdown)
+		countdown=maxf(0.,countdown-minf(delta,.1))
+		if countdown==0.:
+			b.start()
+			sound("start")
+			note("开战！点一下出一名，按住连续出兵")
+		elif ceili(countdown)!=previous:sound("tick")
+		ui.queue_redraw()
+		return
+	if not pause and not result and b.wave:
+		if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_RIGHT):
+			follow=false
+			set_scroll(scroll+delta*1020.*(float(Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_LEFT))))
+		accumulator+=minf(delta,.16)*rate
+		var advanced=0.
+		while accumulator>=Battle.STEP:
+			tick()
+			accumulator-=Battle.STEP
+			advanced+=Battle.STEP
+		if advanced>0.:render_units(advanced)
+		var alpha=accumulator/Battle.STEP
+		show_camera(lerpf(cam_prev,cam_now,alpha))
+		for o:Actor in all_actors:
+			if o.visible:o.present(alpha)
+		if not effects.is_empty() or advanced>0:fx.queue_redraw()
+	else:ui.queue_redraw()

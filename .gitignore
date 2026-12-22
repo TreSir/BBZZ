@@ -23,3 +23,26 @@ mono_crash.*.json
 *.exe
 # Uncomment if your project does not version PCK files as runtime dependencies.
 # *.pck
+
+# Local tools and earlier animation experiments
+/.tools/
+/.venv/
+/.bpy/
+/Slam/
+/Twist/
+/frames/
+/Spine-Pack-*/
+/FurTest.mp4
+/sample.png
+/sheet.jpg
+/*.zip
+
+# Local test runs and superseded audio
+*.log
+*.err
+__pycache__/
+/WarTests/*.png
+/WarTests/*.jpg
+/WarTests/*.wav
+/WarTests/legacy-audio/
+/WarTests/economy-draft.gd.txt

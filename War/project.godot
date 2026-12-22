@@ -1,0 +1,22 @@
+config_version=5
+[application]
+config/name="暴兵战争"
+run/main_scene="res://Battle.tscn"
+[display]
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/size/window_width_override=1360
+window/size/window_height_override=765
+window/vsync/vsync_mode=0
+window/stretch/mode="canvas_items"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
+environment/defaults/default_clear_color=Color(0.045,0.065,0.115,1)
+textures/canvas_textures/default_texture_filter=3
+
+[shader_globals]
+battle_clock={
+"type": "float",
+"value": 0.0
+}
