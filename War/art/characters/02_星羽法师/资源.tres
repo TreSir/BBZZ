@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/character_art.gd" id="1"]
+[ext_resource type="Texture2D" path="res://art/characters/02_星羽法师/头像.png" id="2"]
+[ext_resource type="Texture2D" path="res://art/characters/02_星羽法师/立绘.png" id="3"]
+[ext_resource type="Texture2D" path="res://art/characters/02_星羽法师/技能.png" id="4"]
+[ext_resource type="PackedScene" path="res://art/characters/02_星羽法师/动画/Owl.tscn" id="5"]
+
+[resource]
+script = ExtResource("1")
+portrait = ExtResource("2")
+illustration = ExtResource("3")
+skill = ExtResource("4")
+model = ExtResource("5")
+preview_position = Vector2(1250, 538)
+preview_scale = 0.328

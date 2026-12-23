@@ -1,0 +1,14 @@
+[gd_resource type="Resource" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/character_art.gd" id="1"]
+[ext_resource type="Texture2D" path="res://art/characters/05_冰角鹿枪兵/头像.png" id="2"]
+[ext_resource type="Texture2D" path="res://art/characters/05_冰角鹿枪兵/立绘.png" id="3"]
+[ext_resource type="Texture2D" path="res://art/characters/05_冰角鹿枪兵/技能.png" id="4"]
+[ext_resource type="Texture2D" path="res://art/characters/05_冰角鹿枪兵/战场.png" id="5"]
+
+[resource]
+script = ExtResource("1")
+portrait = ExtResource("2")
+illustration = ExtResource("3")
+skill = ExtResource("4")
+battle = ExtResource("5")

@@ -50,3 +50,4 @@ __pycache__/
 # WorkBuddy local notes and the UI audition page (contains licensed preview audio)
 /.workbuddy/
 /音效试听-UI.html
+/版本备份/

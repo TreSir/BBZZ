@@ -1,11 +1,19 @@
 extends RefCounted
 
-const HOME=preload("res://art/ui/home.png")
-const RAMPART=preload("res://art/ui/rampart.png")
+const HOME=preload("res://art/ui/modes/home.png")
+const RAMPART=preload("res://art/ui/modes/rampart.png")
 
-const FRAME=preload("res://art/ui/mode_frame.png")
-const SCENES=preload("res://art/ui/mode_scenes.png")
-const BADGES=preload("res://art/ui/mode_badges.png")
+const FRAME=preload("res://art/ui/modes/mode_frame.png")
+const SCENES=[
+	preload("res://art/ui/modes/climb/scene.png"),
+	preload("res://art/ui/modes/duel/scene.png"),
+	preload("res://art/ui/modes/story/scene.png"),
+]
+const BADGES=[
+	preload("res://art/ui/modes/climb/badge.png"),
+	preload("res://art/ui/modes/duel/badge.png"),
+	preload("res://art/ui/modes/story/badge.png"),
+]
 const CARD_SHADER=preload("res://fx/mode_card.gdshader")
 const AREAS=[Rect2(180,210,467,626),Rect2(638,243,392,557),Rect2(1029,243,392,557)]
 const COMMANDS=["climb","",""]
@@ -31,9 +39,8 @@ func setup(ui):
 		card.size=AREAS[i].size
 		card.material=ShaderMaterial.new()
 		card.material.shader=CARD_SHADER
-		card.material.set_shader_parameter("column",i)
-		card.material.set_shader_parameter("scenes",SCENES)
-		card.material.set_shader_parameter("badges",BADGES)
+		card.material.set_shader_parameter("scenes",SCENES[i])
+		card.material.set_shader_parameter("badges",BADGES[i])
 		card.material.set_shader_parameter("locked",COMMANDS[i].is_empty())
 		layer.add_child(card)
 		cards.append(card)

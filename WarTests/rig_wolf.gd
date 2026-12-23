@@ -1,8 +1,8 @@
 extends SceneTree
 # Godot --path War --headless --script ../WarTests/rig_wolf.gd
 # Bake editable Bone2D poses and weighted meshes. Attack/hurt/fall keep their root keys.
-const FILE="res://Wolf.tscn"
-const FUR=preload("res://art/wolf_parts.png")
+const FILE="res://art/characters/10_幽牙猎狼/动画/Wolf.tscn"
+const FUR=preload("res://art/characters/10_幽牙猎狼/动画/部件.png")
 const PARTS={
 	"Tail":[Rect2(1130,120,402,320),Vector2(1462,316),.96],
 	"FarHind":[Rect2(1150,500,345,500),Vector2(1358,620),.78],

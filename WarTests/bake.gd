@@ -13,7 +13,8 @@ func run():
 	var args=OS.get_cmdline_user_args()
 	for actor in ["Fox","Yeti"]:
 		if ("Fox" in args or "Yeti" in args) and actor not in args:continue
-		var source=load("res://"+actor+".tscn").instantiate()
+		var folder="res://art/characters/01_狐面剑士/动画/" if actor=="Fox" else "res://art/characters/03_小雪怪/动画/"
+		var source=load(folder+actor+".tscn").instantiate()
 		viewport.add_child(source)
 		source.position=Poses.FOX_ORIGIN if actor=="Fox" else Poses.YETI_ORIGIN
 		source.scale=Vector2.ONE*(Poses.FOX_SCALE if actor=="Fox" else Poses.YETI_SCALE)
@@ -48,7 +49,7 @@ func run():
 			quit(1)
 			return
 		sheet.fix_alpha_edges()
-		if sheet.save_png(ProjectSettings.globalize_path("res://art/"+actor+"_poses.png"))!=OK:
+		if sheet.save_png(ProjectSettings.globalize_path(folder+"动作帧.png"))!=OK:
 			quit(1)
 			return
 		source.queue_free()

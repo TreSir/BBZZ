@@ -1,0 +1,18 @@
+[gd_resource type="Resource" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/character_art.gd" id="1"]
+[ext_resource type="Texture2D" path="res://art/characters/01_狐面剑士/头像.png" id="2"]
+[ext_resource type="Texture2D" path="res://art/characters/01_狐面剑士/立绘.png" id="3"]
+[ext_resource type="Texture2D" path="res://art/characters/01_狐面剑士/技能.png" id="4"]
+[ext_resource type="Texture2D" path="res://art/characters/01_狐面剑士/动画/动作帧.png" id="5"]
+[ext_resource type="PackedScene" path="res://art/characters/01_狐面剑士/动画/Fox.tscn" id="6"]
+
+[resource]
+script = ExtResource("1")
+portrait = ExtResource("2")
+illustration = ExtResource("3")
+skill = ExtResource("4")
+battle = ExtResource("5")
+model = ExtResource("6")
+preview_position = Vector2(1245, 541)
+preview_scale = 0.526

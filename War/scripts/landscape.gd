@@ -1,18 +1,23 @@
 extends Node2D
 const Rules=preload("res://scripts/battle.gd")
-const SKY=preload("res://art/pass/summit.png")
-const FOREST=preload("res://art/pass/foothills.png")
-const BRIDGE=preload("res://art/pass/bridge.png")
-const ROAD=preload("res://art/pass/drift.png")
-const FLORA=preload("res://art/pass/props.png")
-const FORT=preload("res://art/pass/bastion.png")
+const SKY=preload("res://art/scenes/pass/summit.png")
+const FOREST=preload("res://art/scenes/pass/foothills.png")
+const BRIDGE=preload("res://art/scenes/pass/bridge.png")
+const ROAD=preload("res://art/scenes/pass/drift.png")
+const FLORA=[
+	preload("res://art/scenes/pass/props/grass.png"),
+	preload("res://art/scenes/pass/props/rock.png"),
+	preload("res://art/scenes/pass/props/pine.png"),
+	preload("res://art/scenes/pass/props/crystal.png"),
+]
+const FORT=preload("res://art/scenes/pass/bastion.png")
 const SHADER=preload("res://fx/crystal.gdshader")
 const Tower=preload("res://scripts/tower.gd")
-const SpringFort=preload("res://art/spring/bastion.png")
+const SpringFort=preload("res://art/scenes/spring/bastion.png")
 const VALLEYS=[
-	preload("res://art/spring/orchard.png"),
-	preload("res://art/spring/valley.png"),
-	preload("res://art/spring/citadel.png")]
+	preload("res://art/scenes/spring/orchard.png"),
+	preload("res://art/scenes/spring/valley.png"),
+	preload("res://art/scenes/spring/citadel.png")]
 var spring=false
 var valley
 var meadow
@@ -128,15 +133,12 @@ func draw_foundations(layer):
 		layer.draw_circle(Vector2.ZERO,131,Color("373d803a"))
 		layer.draw_set_transform(Vector2.ZERO)
 		if spring:continue
-		layer.draw_texture_rect_region(FLORA,Rect2(x-152,528,54,42),Rect2(547,110,535,450))
-		layer.draw_texture_rect_region(FLORA,Rect2(x+118,533,38,33),Rect2(4,110,535,450))
+		layer.draw_texture_rect(FLORA[1],Rect2(x-152,528,54,42),false)
+		layer.draw_texture_rect(FLORA[0],Rect2(x+118,533,38,33),false)
 
 func prop(parent,kind,x,y,width):
 	var obj=Sprite2D.new()
-	obj.texture=FLORA
-	obj.region_enabled=true
-	obj.region_rect=Rect2(kind*543+4,110,535,450)
-	obj.region_filter_clip_enabled=true
+	obj.texture=FLORA[kind]
 	obj.offset=Vector2(0,-199)
 	obj.position=Vector2(x,y)
 	obj.flip_h=seed_gen.randf()>.5

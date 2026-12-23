@@ -2,7 +2,7 @@ extends Node2D
 const Poses=preload("res://scripts/poses.gd")
 const RULES=preload("res://scripts/battle.gd")
 const OWL=preload("res://scripts/owl.gd")
-const RIGS={2:preload("res://Owl.tscn"),10:preload("res://Wolf.tscn")}
+const Characters=preload("res://scripts/character_catalog.gd")
 var rig
 var animator
 # Blend on simulation time. The animation player is sampled by distance, even at 2x.
@@ -11,11 +11,7 @@ var wolf_from:Array[Transform2D]
 var wolf_blend=0.
 const WOLF_HEIGHT=704.
 const WOLF_STRIDE=960.
-const FOX=preload("res://art/Fox_poses.png")
-const YETI=preload("res://art/Yeti_poses.png")
-const ATLAS=preload("res://art/army.png")
 const COAT=preload("res://fx/coat.gdshader")
-const NEW_ART=[preload("res://art/mouse.png"),preload("res://art/stag.png"),preload("res://art/rabbit.png"),preload("res://art/ferret.png"),preload("res://art/sheep.png"),preload("res://art/mammoth.png")]
 var s:RULES.Soldier
 var body=Node2D.new()
 var art=Sprite2D.new()
@@ -46,8 +42,6 @@ var last_boost=false
 var last_grow=0.
 var previous=[-1.,false]
 
-static func crop(kind):
-	return Rect2(10,78,756,828) if kind==0 else Rect2(790,145,740,756)
 func material_for(head):
 	var m=ShaderMaterial.new()
 	m.shader=COAT
@@ -69,8 +63,9 @@ func setup(unit):
 	bar.draw.connect(draw_bar)
 	body.add_child(art)
 	art.material=material_for(false)
-	if RIGS.has(s.type):
-		rig=RIGS[s.type].instantiate()
+	var pack=Characters.SETS[s.type]
+	if s.type in [2,10]:
+		rig=pack.model.instantiate()
 		body.add_child(rig)
 		rig.scale=Vector2.ONE*h/(OWL.HEIGHT if s.type==2 else WOLF_HEIGHT)
 		animator=rig.get_node("AnimationPlayer")
@@ -81,16 +76,9 @@ func setup(unit):
 			for layer in rig.get_children():
 				if layer is Polygon2D:layer.material=art.material
 		fall_time=Poses.FALL_TIME
-	elif s.type==0:
-		art.texture=ATLAS
-		art.region_enabled=true
-		art.region_rect=crop(s.type)
-		art.region_filter_clip_enabled=true
-		art.scale=Vector2.ONE*h/art.region_rect.size.y
-		art.position.y=-h*.5
 	elif s.type==1 or s.type==3:
 		# A shared pose atlas replaces a live skeleton in each crowd instance.
-		art.texture=FOX if s.type==1 else YETI
+		art.texture=pack.battle
 		art.hframes=Poses.COLS
 		art.vframes=Poses.ROWS
 		art.centered=false
@@ -98,9 +86,9 @@ func setup(unit):
 		art.scale=Vector2.ONE*h/(111. if s.type==1 else 137.7)
 		fall_time=Poses.FALL_TIME
 	else:
-		art.texture=NEW_ART[s.type-4]
+		art.texture=pack.battle
 		art.scale=Vector2.ONE*h/art.texture.get_height()
-		art.position.y=-h*.48
+		art.position.y=-h*(.49 if s.type==0 else .48)
 	sync(0,false)
 
 func recycle():

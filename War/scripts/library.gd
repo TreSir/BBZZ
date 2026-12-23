@@ -1,7 +1,7 @@
 extends "res://scripts/unit_art.gd"
 
-const CAMP=preload("res://art/ui/camp.png")
-const SPRING_CAMP=preload("res://art/spring/camp.png")
+const CAMP=preload("res://art/scenes/pass/camp.png")
+const SPRING_CAMP=preload("res://art/scenes/spring/camp.png")
 const VIEW=Rect2(80,160,840,438)
 const COLUMNS=5
 const PITCH=Vector2(164,217)

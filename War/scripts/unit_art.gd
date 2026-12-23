@@ -2,8 +2,7 @@ extends "res://scripts/skin.gd"
 
 const Rules=preload("res://scripts/battle.gd")
 var atlas=preload("res://scripts/ui_atlas.gd").new()
-const HUNT=preload("res://art/ui/hunt.png")
-const FACES=preload("res://art/ui/faces.png")
+const Characters=preload("res://scripts/character_catalog.gd")
 const LIGHT=Color("fff5df")
 var font=SystemFont.new()
 var bold=SystemFont.new()
@@ -20,26 +19,18 @@ func label(x,y,msg,size=20,col=LIGHT,center=false,heavy=true,stroke=0):
 	if stroke:draw_string_outline(f,pos,msg,HORIZONTAL_ALIGNMENT_LEFT,-1,size,stroke,Color("24151b"))
 	draw_string(f,pos,msg,HORIZONTAL_ALIGNMENT_LEFT,-1,size,col)
 func art(key:String,r:Rect2,tint=Color.WHITE):
-	if key=="skill_10":
-		var pts=PackedVector2Array()
-		var uv=PackedVector2Array()
-		for j in 48:
-			var d=Vector2.from_angle(j*TAU/48.)
-			pts.append(r.get_center()+d*r.size*.48)
-			uv.append((Vector2(1811,357)+d*348.)/HUNT.get_size())
-		draw_colored_polygon(pts,tint,uv,HUNT)
-	elif atlas.PATCHES.has(key):atlas.patch(self,key,r,tint)
+	if atlas.PATCHES.has(key):atlas.patch(self,key,r,tint)
 	else:draw_texture_rect(atlas.textures[key],r,false,tint)
 
 func icon(i,x,y,n,mod=Color.WHITE):
 	var key=["coin","income","helmet","blue","horn","red"][i]
 	art(key,Rect2(x,y,n,n),mod)
 
+func portrait_texture(id):
+	return Characters.SETS[id].portrait
+
 func portrait_region(id):
-	if id==2:return Rect2(731,6,712,712)
-	if id==10:return Rect2(8,6,708,712)
-	var cell=FACES.get_size()/Vector2(5,2)
-	return Rect2(Vector2(id%5,floori(id/5.))*cell,cell).grow(-4.)
+	return Rect2(Vector2.ZERO,portrait_texture(id).get_size())
 
 func portrait_frame(r:Rect2,hot:bool,unit:int,window_height=0):
 	var large=r.size.x>120
@@ -83,7 +74,7 @@ func portrait_frame(r:Rect2,hot:bool,unit:int,window_height=0):
 	cut(well.grow(2),radius+1,Color("050918"),Color("0b1726"))
 	var poly=corners(well,radius)
 	var uv=PackedVector2Array()
-	var source=HUNT if unit in [2,10] else FACES
+	var source=portrait_texture(unit)
 	var region=portrait_region(unit)
 	var ratio=minf(region.size.x/well.size.x,region.size.y/well.size.y)
 	for point in poly:

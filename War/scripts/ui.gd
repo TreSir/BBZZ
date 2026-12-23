@@ -6,24 +6,12 @@ const ModeMenu=preload("res://scripts/modes.gd")
 var modes=ModeMenu.new()
 const Tower=preload("res://scripts/tower.gd")
 const Units=preload("res://scripts/soldier.gd")
-const HEROES=preload("res://art/ui/heroes.png")
-const HERO_RECTS=[
-	Rect2(0,0,396,384),Rect2(399,0,380,384),Rect2(786,0,392,384),
-	Rect2(1186,0,397,384),Rect2(1590,0,390,384),Rect2(0,396,405,384),
-	Rect2(409,396,357,384),Rect2(782,396,379,384),Rect2(1176,396,377,384),
-	Rect2(1558,396,425,384)]
-const SHOWCASE={
-	1:[preload("res://Fox.tscn"),Vector2(1245,541),.526],
-	2:[preload("res://Owl.tscn"),Vector2(1250,538),.328],
-	3:[preload("res://Yeti.tscn"),Vector2(1241,541),.416],
-	10:[preload("res://Wolf.tscn"),Vector2(1271,531),.432]
-}
 var models={}
 var displayed=-1
 var preview=3
 var preset=0
-const CLIFF=preload("res://art/tower.png")
-const VALLEY=preload("res://art/spring/map.png")
+const CLIFF=preload("res://art/scenes/pass/map.png")
+const VALLEY=preload("res://art/scenes/spring/map.png")
 const PANEL=Color("3e2626fa")
 const SLATE=Color("236063")
 const CYAN=Color("89f5db")
@@ -51,12 +39,13 @@ func _ready():
 	library.setup(self)
 	# Keep the full-resolution skeletons behind labels, hover cards and dialogs.
 	library.back.z_index=-40
-	for id in SHOWCASE:
-		var data=SHOWCASE[id]
-		var actor=data[0].instantiate()
+	for id in Characters.SETS.size():
+		var data=Characters.SETS[id]
+		if not data.model or not data.live_preview:continue
+		var actor=data.model.instantiate()
 		models[id]=actor
-		actor.position=data[1]
-		actor.scale=Vector2.ONE*data[2]
+		actor.position=data.preview_position
+		actor.scale=Vector2.ONE*data.preview_scale
 		actor.z_index=-25
 		actor.hide()
 		actor.process_mode=Node.PROCESS_MODE_DISABLED
@@ -124,7 +113,7 @@ func button(id,r,msg,base,_edge,text_color=LIGHT,sz=21):
 func face(i,x,y,w,h):
 	var region=portrait_region(i)
 	var crop=Vector2(region.size.x,minf(region.size.y,region.size.x*h/w))
-	draw_texture_rect_region(HUNT if i in [2,10] else FACES,Rect2(x,y,w,h),Rect2(region.get_center()-crop*.5,crop))
+	draw_texture_rect_region(portrait_texture(i),Rect2(x,y,w,h),Rect2(region.get_center()-crop*.5,crop))
 
 func primary(key,r,msg):
 	var p=sprite_button(key,"gold",r).get_center()
@@ -209,9 +198,13 @@ func prepare():
 		face(k,x,114,w,area.size.y)
 	display_idle(preview)
 	if not models.has(preview):
-		var src=HERO_RECTS[preview]
+		var pack=Characters.SETS[preview]
+		var image=pack.illustration
 		var lift=sin(Time.get_ticks_msec()*.003)*3.
-		draw_texture_rect_region(HEROES,Rect2(1253-src.size.x*.52,194+lift,src.size.x*1.04,397),src)
+		var bounds=Rect2(1090,206,326,326) if preview==0 or pack.model else Rect2(1028,194+lift,450,397)
+		var fit=bounds.size/image.get_size()
+		var size=image.get_size()*minf(fit.x,fit.y)
+		draw_texture_rect(image,Rect2(bounds.get_center()-size*.5,size),false)
 	art("steel",Rect2(1140,536,226,70))
 	label(1253,578,Rules.UNITS[preview].name,29,LIGHT,true,true,5)
 	art("teal",Rect2(1127,591,269,87))
