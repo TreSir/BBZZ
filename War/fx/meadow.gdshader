@@ -39,5 +39,8 @@ void vertex() {
 		c = mix(petals,vec3(1.,.63,.08),smoothstep(.71,1.,kind))*(.82+.18*sun);
 	}
 	float opacity = kind > .1 && kind < .55 ? .84+border*.16 : 1.;
+	float margin = 1. - smoothstep(399.,431.,p.y);
+	c = mix(c,c*vec3(.77,.93,1.)+vec3(.013,.025,.083),margin);
+	if (kind < .1) opacity *= smoothstep(399.,418.,p.y);
 	COLOR = vec4(c,opacity);
 }

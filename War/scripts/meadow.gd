@@ -3,11 +3,14 @@ extends Node2D
 # Each section is culled independently. UV stores the rooted position in battlefield
 # coordinates. Vertex colors pack tip weight, random variation and plant type.
 const RULES=preload("res://scripts/battle.gd")
+const Shore=preload("res://scripts/lakeshore.gd")
 const SECTIONS=8
 const WIDTH=RULES.WORLD/SECTIONS
 const TOP=399
 const DEPTH=360
 const CELL=8
+var shore=Shore.new()
+var grove=preload("res://scripts/shore_grove.gd").new()
 var rng=RandomNumberGenerator.new()
 var pressure=Image.create(int(RULES.WORLD/CELL),int(DEPTH/CELL),false,Image.FORMAT_R8)
 var stamp:ImageTexture
@@ -17,6 +20,7 @@ var roots=PackedVector2Array()
 var values=PackedColorArray()
 
 func _ready():
+	add_child(shore)
 	rng.seed=4136
 	pressure.fill(Color.BLACK)
 	stamp=ImageTexture.create_from_image(pressure)
@@ -24,8 +28,14 @@ func _ready():
 	shader.set_shader_parameter("pressure",stamp)
 	for i in SECTIONS:
 		build_section(i*WIDTH)
+	add_child(grove)
+	grove.build(shore)
 
 func vertex(p:Vector2,root:Vector2,data:Color):
+	# Warp only the verge; playable ground starts at y=444 and is never displaced.
+	if root.y<RULES.TOP:
+		var blend=1.-smoothstep(float(TOP),RULES.TOP,root.y)
+		p.y+=(shore.verge(root.x)-TOP)*blend
 	points.append(p)
 	roots.append(root)
 	values.append(data)
@@ -43,6 +53,7 @@ func build_section(left:float):
 		for col in 48:
 			var center=Vector2(left+(col+rng.randf())*WIDTH/48.,TOP+row+rng.randf()*4.)
 			var size=(7.+depth*5.+border*(9.+depth*10.))*rng.randf_range(.58,1.18)
+			size*=lerpf(.46,1.,smoothstep(0.,35.,row))
 			var hue=rng.randf()
 			for j in 3:
 				var p=center+Vector2(rng.randf_range(-4.,4.),rng.randf_range(0.,2.))
@@ -86,6 +97,8 @@ func reset(level):
 	shader.set_shader_parameter("season_phase",float((level-1)%6)/5.)
 	pressure.fill(Color.BLACK)
 	stamp.update(pressure)
+	shore.set_phase(float((level-1)%6)/5.)
+	grove.modulate=Color.WHITE.lerp(Color(1.06,.94,.91),float((level-1)%6)/5.)
 
 func trample(teams):
 	# Upload one small field per simulation update, independent of the camera.

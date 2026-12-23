@@ -50,7 +50,7 @@ func _ready():
 	bridge=picture(self,BRIDGE,0,43,1980,395)
 	bridge.material=ShaderMaterial.new()
 	bridge.material.shader=preload("res://fx/cascade.gdshader")
-	valley=picture(self,VALLEYS[0],0,0,1980,535)
+	valley=picture(self,VALLEYS[0],0,0,1980,500)
 	valley.material=ShaderMaterial.new()
 	valley.material.shader=preload("res://fx/valley.gdshader")
 	valley.hide()
@@ -167,6 +167,8 @@ func reset_field(level=1):
 	if meadow:meadow.visible=spring
 	if spring:
 		meadow.reset(level)
+		meadow.grove.pan(offset)
+		valley.material.set_shader_parameter("pan",offset)
 		valley.texture=VALLEYS[floori((level-1)%6/2.)]
 		valley.material.set_shader_parameter("orchard",(level-1)%6<2)
 		valley.material.set_shader_parameter("afternoon",float((level-1)%6)/5.)
@@ -188,6 +190,9 @@ func pan(x:float):
 	bridge.position.x=-x*.182
 	road.position.x=-x
 	valley.position.x=-x*.182
+	if spring:
+		valley.material.set_shader_parameter("pan",x)
+		meadow.grove.pan(x)
 	edge.position.x=-x*1.16
 
 func interact(b,clock):
