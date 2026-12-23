@@ -43,6 +43,54 @@ func inspect(pos,key):
 	await shot(key)
 	print(key," hover ",game.ui.last_hover," pointer ",game.ui.mouse," expected ",pos)
 
+func scroll_library():
+	var grid=game.ui.library
+	var initial=game.tower.roster.duplicate()
+	expect(grid.limit()==217,"eleven cards scroll")
+	grid.scroll_to(grid.limit())
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click(170,460)
+	expect(game.pending_unit==10 and game.tower.roster==initial,"choose wolf for full roster")
+	click(95,810)
+	expect(game.pending_unit==-1 and game.tower.roster[0]==10 and game.tower.roster.size()==10,"replace first slot")
+	game.tower.roster=initial.duplicate()
+	grid.scroll_to(0)
+	var catalog=grid.catalog.duplicate()
+	grid.catalog=range(10)
+	# Additional rows use existing unit art only in this isolated layout test.
+	grid.catalog.append_array([9,8,7,6,5,4,3])
+	var wheel=InputEventMouseButton.new()
+	wheel.button_index=MOUSE_BUTTON_WHEEL_DOWN
+	wheel.position=Vector2(1240,290)
+	wheel.pressed=true
+	inject(wheel)
+	expect(grid.offset==0,"wheel outside library")
+	wheel.position=Vector2(202,300)
+	inject(wheel)
+	await shot("scroll")
+	expect(grid.offset>0 and grid.offset<217 and game.ui.at(Vector2(170,155))==null,"partial row clipped")
+	var down=InputEventMouseButton.new()
+	down.button_index=MOUSE_BUTTON_LEFT
+	down.position=Vector2(170,520)
+	down.pressed=true
+	inject(down)
+	var motion=InputEventMouseMotion.new()
+	motion.position=Vector2(170,170)
+	inject(motion)
+	down.position=motion.position
+	down.pressed=false
+	inject(down)
+	expect(grid.offset==434 and game.tower.roster==initial,"drag scroll without recruiting")
+	expect(game.ui.at(Vector2(170,210))=="unit_9" and game.ui.at(Vector2(460,460))==null,"scroll hit position")
+	click(170,210)
+	expect(not game.tower.roster.has(9),"click after scrolling")
+	grid.catalog=catalog
+	grid.scroll_to(0)
+	game.tower.roster=initial
+	await process_frame
+	await RenderingServer.frame_post_draw
+
 func test():
 	game=load("res://Battle.tscn").instantiate()
 	root.add_child(game)
@@ -50,13 +98,14 @@ func test():
 	await process_frame
 	await RenderingServer.frame_post_draw
 	game.tower.save_path="user://smoke_snow.cfg"
+	game.tower.free_select=false
 	game.tower.level=1
 	game.tower.unlocked=1
 	game.tower.saves=[[],[],[]]
 	game.tower.roster=game.Tower.DEFAULT.duplicate()
 	await shot("title")
-	expect(game.ui.at(Vector2(1540,114))=="exit" and game.ui.at(Vector2(1540,82))==null,"stacked exit and gap")
-	click(1540,50)
+	expect(game.ui.at(Vector2(1530,55))=="exit" and game.ui.at(Vector2(1476,54))==null,"exit and gap")
+	click(1418,53)
 	await process_frame
 	await RenderingServer.frame_post_draw
 	expect(game.screen=="title" and game.settings_open,"title settings")
@@ -64,20 +113,28 @@ func test():
 	await process_frame
 	await RenderingServer.frame_post_draw
 	expect(not game.settings_open and game.screen=="title","settings done")
-	click(765,639)
+	click(1105,568)
 	await shot("modes")
 	expect(game.screen=="modes","mode selection")
-	click(314,450)
+	var cards=game.ui.modes.cards
+	for i in 3:
+		expect(cards[i].material.get_shader_parameter("locked")==bool(i),"mode lock state %d"%i)
+		cards[i].material.set_shader_parameter("locked",false)
+	await shot("colors")
+	for i in 3:cards[i].material.set_shader_parameter("locked",i!=0)
+	await shot("locked")
+	click(818,450)
 	click(1264,465)
-	expect(game.screen=="modes" and game.ui.at(Vector2(314,450))==null and game.ui.at(Vector2(1264,465))==null,"locked modes")
-	click(112,58)
+	expect(game.screen=="modes" and game.ui.at(Vector2(818,450))==null and game.ui.at(Vector2(1264,465))==null,"locked modes")
+	click(59,58)
 	await process_frame
 	await RenderingServer.frame_post_draw
 	expect(game.screen=="title","back to title")
 	press(KEY_ENTER)
 	await process_frame
 	await RenderingServer.frame_post_draw
-	click(759,349)
+	expect(game.ui.at(Vector2(406,349))=="climb","whole card selectable")
+	click(414,731)
 	await shot("map")
 	expect(game.screen=="stages","stage map")
 	click(1224,321)
@@ -86,7 +143,18 @@ func test():
 	click(1241,215)
 	await shot("prep")
 	expect(game.screen=="prepare" and game.tower.level==1,"choose stage from list")
-	click(101,53)
+	expect(game.ui.at(Vector2(1472,50))=="title","prepare home shortcut")
+	click(590,128)
+	expect(game.tower.roster==game.Tower.stage(1).loadout,"recommended roster")
+	game.ui.mouse=Vector2(22,400)
+	await shot("recommended")
+	click(752,121)
+	expect(game.tower.roster.is_empty(),"clear roster")
+	click(1300,807)
+	expect(game.screen=="prepare","reject empty roster")
+	click(867,126)
+	expect(game.tower.roster.size()==10,"restore all")
+	click(62,46)
 	await process_frame
 	await RenderingServer.frame_post_draw
 	expect(game.screen=="stages","back to map")
@@ -102,17 +170,50 @@ func test():
 	await process_frame
 	await RenderingServer.frame_post_draw
 	expect(game.screen=="prepare","choose stage from map")
-	click(902,340)
+	await scroll_library()
+	await inspect(Vector2(658,486),"healer")
+	expect(game.ui.preview==8,"healer details")
+	await inspect(Vector2(821,487),"inspect")
+	expect(game.ui.preview==9,"preview last unit")
+	click(822,340)
 	expect(game.tower.roster.size()==9,"remove member")
-	click(120,708)
-	click(215,708)
-	click(1450,524)
+	click(95,810)
+	click(205,810)
+	click(973,710)
 	expect(game.tower.saves[0].size()==9 and game.tower.saves[0][0]==1,"save preset")
 	await shot("saved")
-	click(905,163)
-	click(1346,530)
+	click(777,711)
+	await shot("presets")
+	expect(game.ui.presets_open and game.ui.at(Vector2(750,558))=="preset_1","dropdown above grid")
+	press(KEY_ESCAPE)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	expect(not game.ui.presets_open and game.screen=="prepare","escape closes dropdown")
+	click(777,711)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click(750,558)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click(973,710)
+	expect(game.tower.saves[1].size()==9 and game.tower.saves[2].is_empty(),"independent second preset")
+	click(777,711)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click(750,478)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click(973,710)
+	expect(game.pending_save==0,"confirm before overwrite")
+	click(859,124)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click(778,710)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click(750,478)
 	expect(game.tower.roster==game.tower.saves[0],"load preset")
-	click(905,163)
+	click(859,124)
 	click(1297,786)
 	await shot("countdown")
 	var b=game.b
@@ -124,7 +225,7 @@ func test():
 	click(275,820)
 	click(275,820)
 	press(KEY_R)
-	expect(b.history[0][0]==2 and b.history[0][3]==1 and not b.pressed,"taps")
+	expect(b.history[0][game.tower.roster[0]]==2 and b.history[0][game.tower.roster[3]]==1 and not b.pressed,"taps")
 	var e=InputEventMouseButton.new()
 	e.button_index=1
 	e.position=Vector2(364,820)
@@ -139,7 +240,7 @@ func test():
 	expect(b.bought[0]==count and not b.pressed,"release")
 	b.gold[0]=5000
 	for k in [KEY_T,KEY_Y,KEY_U,KEY_I,KEY_O,KEY_P]:press(k)
-	expect(b.history[0].slice(4,10)==[1,1,1,1,1,1],"6 new hotkeys")
+	for k in game.tower.roster.slice(4,10):expect(b.history[0][k]==1,"hotkey for %d"%k)
 	await create_timer(1.05).timeout
 	await shot("base")
 	click(1408,40)
@@ -216,6 +317,18 @@ func test():
 	game.show_camera(game.scroll)
 	game.render_units(.1)
 	await shot("encounter")
+	click(1554,817)
+	expect(not game.follow and is_equal_approx(game.scroll,game.PAN),"minimap right limit")
+	await shot("pan")
+	click(1430,746)
+	expect(game.follow and game.scroll<game.PAN,"return to front")
+	b.shout[0]=0.
+	b.towers[0]=2311
+	b.towers[1]=1097
+	game.ui.queue_redraw()
+	await shot("hud")
+	click(1218,786)
+	expect(b.shout[0]==b.SHOUT_CD,"rally from HUD")
 	game.check=false
 	b.towers[1]=0
 	await create_timer(.1).timeout

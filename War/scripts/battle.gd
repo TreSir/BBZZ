@@ -1,7 +1,7 @@
 extends RefCounted
 const Tower=preload("res://scripts/tower.gd")
-const ROLES=["重盾前排","突击近战","连锁法术","大型群攻","集群近战","反大型","弓箭射手","后排刺客","群体治疗","大型攻城"]
-const SKILLS=["盾墙","突击","星弹连锁","狂暴进化","鼠群壮胆","破甲突刺","疾风连射","影遁","生命祈愿","践踏与破城"]
+const ROLES=["重盾前排","突击近战","连锁法术","大型群攻","集群近战","反大型","弓箭射手","后排刺客","群体治疗","大型攻城","残血猎手"]
+const SKILLS=["盾墙","突击","星弹连锁","狂暴进化","鼠群壮胆","破甲突刺","疾风连射","影遁","生命祈愿","践踏与破城","嗜血追猎"]
 const CRYSTAL_RANGE=490.
 const CRYSTAL_POWER=64
 const CRYSTAL_RATE=1.15
@@ -17,7 +17,8 @@ const UNITS=[
 	{"name":"雪兔弓手","desc":"远射压制轻甲，每第四次攻击敌兵时连续射出三箭。","cost":65,"gain":8,"food":2,"armor":0,"hp":98,"power":[23,9],"rate":1.02,"speed":122,"reach":389,"wind":.23,"size":82,"siege":11},
 	{"name":"暗影鼬","desc":"首次接战越过前排突袭附近的法师、弓手或灵羊，首击增伤。","cost":90,"gain":8,"food":2,"armor":0,"hp":152,"power":[43,15],"rate":.86,"speed":175,"reach":72,"wind":.19,"size":75,"siege":10},
 	{"name":"铃兰灵羊","desc":"每 3 秒治疗附近最虚弱的友军及两名同伴，重复治疗效果递减。","cost":100,"gain":8,"food":3,"armor":0,"hp":143,"power":[8,5],"rate":1.5,"speed":114,"reach":240,"wind":.29,"size":83,"siege":5},
-	{"name":"冰川巨象","desc":"每第三击践踏并击退敌群。对水晶造成三倍攻城伤害。","cost":300,"gain":12,"food":6,"armor":1,"hp":936,"power":[77,69],"rate":1.84,"speed":85,"reach":126,"wind":.51,"size":148,"siege":50}]
+	{"name":"冰川巨象","desc":"每第三击践踏并击退敌群。对水晶造成三倍攻城伤害。","cost":300,"gain":12,"food":6,"armor":1,"hp":936,"power":[77,69],"rate":1.84,"speed":85,"reach":126,"wind":.51,"size":148,"siege":50},
+	{"name":"幽牙猎狼","desc":"优先扑咬生命≤40% 的近敌，增伤 60%，击杀回复 20% 最大生命。","cost":70,"gain":7,"food":2,"armor":0,"hp":166,"power":[31,16],"rate":.88,"speed":185,"reach":78,"wind":.22,"size":85,"siege":10}]
 const WORLD=3680.
 const VIEW=1600.
 const GATE=226.
@@ -85,10 +86,10 @@ var selected=[-1,0]
 var pressed=false
 var cooldown=[0.,0.]
 var bought=[0,0]
-const SLOTS=10
+const SLOTS=Tower.SLOTS
 static func blank_roster():
 	var roster=[]
-	roster.resize(SLOTS)
+	roster.resize(UNITS.size())
 	roster.fill(0)
 	return roster
 var history=[blank_roster(),blank_roster()]
@@ -278,7 +279,13 @@ func impact(s:Soldier):
 				hurt(unit,float(data.power[UNITS[unit.type].armor])*scale*(.56 if s.evo else .44),s)
 				more-=1
 				if more==0:break
+	if s.type==10 and target.hp<=target.cap*.4:
+		power*=1.6
+		event.emit("rend",s,target,0)
 	hurt(target,power,s)
+	if s.type==10 and target.dead:
+		s.hp=minf(s.cap,s.hp+s.cap*.2)
+		event.emit("heal",s,s,s.cap*.2)
 	event.emit("hit",s,target,roundi(power))
 
 func heal(s:Soldier):
@@ -320,6 +327,7 @@ func find_enemy(s:Soldier):
 		if dx< -93. or dx>550.:continue
 		var score=absf(dx)+absf(s.y-u.y)*.62
 		if u==current:score-=12.
+		if s.type==10 and u.hp<=u.cap*.4 and absf(dx)<=UNITS[10].reach and absf(s.y-u.y)<64.:score-=140.
 		if score<best:
 			best=score
 			target=u

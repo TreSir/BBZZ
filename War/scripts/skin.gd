@@ -6,19 +6,24 @@ const BRONZE=Color("905737")
 const TIMBER=Color("42282a")
 const LEATHER=Color("744332")
 const OCEAN=Color("176365")
-const STEEL=Color("39545b")
+const STEEL=Color("344866")
 const AMBER=Color("e99528")
 const PEARL=Color("fff0c8")
 const AQUA=Color("51eacb")
 
-func cut(r:Rect2,bevel:float,top:Color,base:Color):
+func corners(r:Rect2,d:float)->PackedVector2Array:
 	var a=r.position
 	var b=r.end
+	return PackedVector2Array([Vector2(a.x+d,a.y),Vector2(b.x-d,a.y),
+		Vector2(b.x,a.y+d),Vector2(b.x,b.y-d),Vector2(b.x-d,b.y),
+		Vector2(a.x+d,b.y),Vector2(a.x,b.y-d),Vector2(a.x,a.y+d)])
+
+func cut(r:Rect2,bevel:float,top:Color,base:Color):
 	var d=minf(bevel,minf(r.size.x,r.size.y)*.49)
 	if d<=0:
 		draw_rect(r,top)
 		return
-	var ring=PackedVector2Array([Vector2(a.x+d,a.y),Vector2(b.x-d,a.y),Vector2(b.x,a.y+d),Vector2(b.x,b.y-d),Vector2(b.x-d,b.y),Vector2(a.x+d,b.y),Vector2(a.x,b.y-d),Vector2(a.x,a.y+d)])
+	var ring=corners(r,d)
 	var t=top.lerp(base,d/r.size.y)
 	var u=base.lerp(top,d/r.size.y)
 	draw_polygon(ring,[top,top,t,u,base,base,u,t])

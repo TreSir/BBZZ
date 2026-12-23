@@ -1,23 +1,33 @@
 extends Node2D
 const Rules=preload("res://scripts/battle.gd")
-const SKY=preload("res://art/summits.png")
-const FIR=preload("res://art/pines.png")
-const ROAD=preload("res://art/snowfield.png")
-const EDGE=preload("res://art/rim.png")
-const FLORA=preload("res://art/flora.png")
-const FORT=preload("res://art/bastion.png")
+const SKY=preload("res://art/pass/summit.png")
+const FOREST=preload("res://art/pass/foothills.png")
+const BRIDGE=preload("res://art/pass/bridge.png")
+const ROAD=preload("res://art/pass/drift.png")
+const FLORA=preload("res://art/pass/props.png")
+const FORT=preload("res://art/pass/bastion.png")
 const SHADER=preload("res://fx/crystal.gdshader")
+const Tower=preload("res://scripts/tower.gd")
+const SpringFort=preload("res://art/spring/bastion.png")
+const VALLEYS=[
+	preload("res://art/spring/orchard.png"),
+	preload("res://art/spring/valley.png"),
+	preload("res://art/spring/citadel.png")]
+var spring=false
+var valley
+var meadow
+var foundations=Node2D.new()
+var snow_ground=Node2D.new()
+var tracks=preload("res://scripts/tracks.gd").new()
 var far_layer
-var pines
+var forest
+var bridge
 var road=Node2D.new()
 var edge=Node2D.new()
 var grass=[]
 var patches={}
 var towers=[]
 var flakes=[]
-var powder=Node2D.new()
-var prints=PackedVector4Array()
-var cursor=0
 var now=0.
 var offset=0.
 var hp=[Rules.BASE,Rules.BASE]
@@ -35,87 +45,137 @@ func picture(container,texture,x,y,w,h):
 
 func _ready():
 	seed_gen.seed=982
-	far_layer=picture(self,SKY,0,-6,1780,488)
-	pines=picture(self,FIR,0,-32,2150,453)
+	far_layer=picture(self,SKY,0,0,1780,446)
+	forest=picture(self,FOREST,0,38,1870,335)
+	bridge=picture(self,BRIDGE,0,43,1980,395)
+	bridge.material=ShaderMaterial.new()
+	bridge.material.shader=preload("res://fx/cascade.gdshader")
+	valley=picture(self,VALLEYS[0],0,0,1980,535)
+	valley.material=ShaderMaterial.new()
+	valley.material.shader=preload("res://fx/valley.gdshader")
+	valley.hide()
 	add_child(road)
+	road.add_child(snow_ground)
 	for i in 3:
-		var floor_piece=picture(road,ROAD,i*1260,394,1261,380)
+		var floor_piece=picture(snow_ground,ROAD,i*1260,377,1261,396)
 		floor_piece.flip_h=i%2==1
 		floor_piece.material=ShaderMaterial.new()
 		floor_piece.material.shader=preload("res://fx/bank.gdshader")
+	snow_ground.add_child(tracks)
+	road.add_child(foundations)
+	foundations.draw.connect(draw_foundations.bind(foundations))
 	for t in 2:
 		var x=Rules.GATE if t==0 else Rules.WORLD-Rules.GATE
-		var tower=picture(road,FORT,x-189,192,378,371)
+		var tower=picture(road,FORT,x-186,191,372,372)
 		tower.flip_h=t==1
 		tower.material=ShaderMaterial.new()
 		tower.material.shader=SHADER
 		tower.material.set_shader_parameter("enemy",float(t))
 		towers.append(tower)
-	for i in 118:
-		var x=seed_gen.randf_range(0.,Rules.WORLD)
-		var y=seed_gen.randf_range(431.,719.)
-		var kind=seed_gen.randi_range(0,3)
-		if i<70:
-			y=seed_gen.randf_range(419.,461.) if i%2 else seed_gen.randf_range(695.,741.)
-		elif kind==1:kind=3
-		var obj=Sprite2D.new()
-		obj.texture=FLORA
-		obj.region_enabled=true
-		obj.region_rect=Rect2(kind*543+6,286,531,302)
-		obj.region_filter_clip_enabled=true
-		obj.offset=Vector2(0,-134)
-		obj.position=Vector2(x,y)
-		obj.flip_h=i%2==1
-		obj.scale=Vector2.ONE*seed_gen.randf_range(.091,.17)*(1. if i<70 else .58)
-		obj.modulate=Color(1,1,1,.84 if i<70 else .68)
-		road.add_child(obj)
-		if kind==1:continue
-		var cell=int(x/98.)
-		if not patches.has(cell):patches[cell]=[]
-		patches[cell].append(obj)
-		grass.append(obj)
+	# Keep the lane clear. Only the low grass can be brushed by troops.
+	for i in 30:
+		var x=(i+seed_gen.randf_range(.18,.82))*Rules.WORLD/30.
+		if x<396 or x>Rules.WORLD-396:continue
+		var kind=[1,0,0,0,0,1,0,3,1,0,1][i%11]
+		var y=seed_gen.randf_range(405.,436.)
+		var size=seed_gen.randf_range(34.,66.) if kind==1 else seed_gen.randf_range(24.,43.)
+		var obj=prop(snow_ground,kind,x,y,size)
+		if kind==0:register_grass(obj)
+	for i in 15:
+		var x=seed_gen.randf_range(395.,Rules.WORLD-395.)
+		var y=seed_gen.randf_range(449.,489.) if i%2 else seed_gen.randf_range(654.,699.)
+		var obj=prop(snow_ground,0,x,y,seed_gen.randf_range(15.,26.))
+		obj.modulate.a=.68
+		register_grass(obj)
 	add_child(edge)
 	edge.z_index=1980
-	for j in 4:
-		var lip=picture(edge,EDGE,j*1030,614,1031,164)
-		lip.flip_h=j%2==1
-		lip.region_enabled=true
-		lip.region_rect=Rect2(495,93,1630,631)
-		lip.scale=Vector2(1031./1630.,164./631.)
-	add_child(powder)
-	powder.z_index=1970
-	powder.draw.connect(draw_tracks)
-	prints.resize(96)
-	for i in 2:
+	for j in 32:
+		var x=(j+seed_gen.randf_range(.1,.9))*128.
+		var kind=[0,1,0,2,1,0,1,3,0,1,0][j%11]
+		prop(edge,kind,x,seed_gen.randf_range(727.,744.),seed_gen.randf_range(44.,71.))
+	# Soft disks keep large nearby flakes from looking like square pixels.
+	var img=Image.create(16,16,false,Image.FORMAT_RGBA8)
+	for y in 16:
+		for x in 16:
+			var radius=Vector2(x-7.5,y-7.5).length()
+			img.set_pixel(x,y,Color(1,1,1,1.-smoothstep(2.,8.,radius)))
+	var texture=ImageTexture.create_from_image(img)
+	for i in 3:
 		var snow=CPUParticles2D.new()
-		add_child(snow)
-		snow.z_index=1990 if i else 1
-		snow.amount=72 if i else 134
-		snow.position=Vector2(940,-60)
+		snow.texture=texture
+		snow.z_index=[1,3,1990][i]
+		snow.amount=[360,194,96][i]
+		snow.position=Vector2(995,-48)
 		snow.emission_shape=CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-		snow.emission_rect_extents=Vector2(1090,46)
-		snow.lifetime=12.
-		snow.preprocess=10.
-		snow.direction=Vector2(-.4,1.)
-		snow.spread=13
+		snow.emission_rect_extents=Vector2(1160,46)
+		snow.lifetime=[15.,11.,8.][i]
+		snow.preprocess=snow.lifetime
+		snow.direction=Vector2(-.38,1.)
+		snow.spread=16
 		snow.gravity=Vector2(-1.,2.)
-		snow.initial_velocity_min=71. if i else 48.
-		snow.initial_velocity_max=110. if i else 79.
-		snow.scale_amount_min=1.7 if i else 1.
-		snow.scale_amount_max=4.8 if i else 2.7
-		snow.angular_velocity_max=70.
-		snow.color=Color(1.,1.,1.,.77)
-		snow.emitting=true
+		snow.initial_velocity_min=[50.,80.,118.][i]
+		snow.initial_velocity_max=[78.,116.,169.][i]
+		snow.scale_amount_min=[.17,.29,.48][i]
+		snow.scale_amount_max=[.38,.62,1.02][i]
+		snow.color=Color(1.,1.,1.,[.83,.92,.77][i])
+		add_child(snow)
 		flakes.append(snow)
 
-func set_weather(active):
-	for snow in flakes:snow.emitting=active
+func draw_foundations(layer):
+	for x in [Rules.GATE,Rules.WORLD-Rules.GATE]:
+		layer.draw_set_transform(Vector2(x,546),0.,Vector2(1,.17))
+		layer.draw_circle(Vector2.ZERO,155,Color("4459be29"))
+		layer.draw_circle(Vector2.ZERO,131,Color("373d803a"))
+		layer.draw_set_transform(Vector2.ZERO)
+		if spring:continue
+		layer.draw_texture_rect_region(FLORA,Rect2(x-152,528,54,42),Rect2(547,110,535,450))
+		layer.draw_texture_rect_region(FLORA,Rect2(x+118,533,38,33),Rect2(4,110,535,450))
 
-func reset_field():
-	prints.fill(Vector4.ZERO)
-	powder.queue_redraw()
+func prop(parent,kind,x,y,width):
+	var obj=Sprite2D.new()
+	obj.texture=FLORA
+	obj.region_enabled=true
+	obj.region_rect=Rect2(kind*543+4,110,535,450)
+	obj.region_filter_clip_enabled=true
+	obj.offset=Vector2(0,-199)
+	obj.position=Vector2(x,y)
+	obj.flip_h=seed_gen.randf()>.5
+	obj.scale=Vector2(width/535.,width/590.)
+	parent.add_child(obj)
+	return obj
+
+func register_grass(obj):
+	var cell=int(obj.position.x/98.)
+	if not patches.has(cell):patches[cell]=[]
+	patches[cell].append(obj)
+	grass.append(obj)
+
+func set_weather(active):
+	for snow in flakes:
+		snow.visible=active and not spring
+		snow.emitting=snow.visible
+
+func reset_field(level=1):
+	spring=Tower.spring(level)
+	for item in [far_layer,forest,bridge,snow_ground,edge,tracks]:
+		item.visible=not spring
+	valley.visible=spring
+	if spring and not meadow:
+		meadow=preload("res://scripts/meadow.gd").new()
+		road.add_child(meadow)
+		road.move_child(meadow,0)
+	if meadow:meadow.visible=spring
+	if spring:
+		meadow.reset(level)
+		valley.texture=VALLEYS[floori((level-1)%6/2.)]
+		valley.material.set_shader_parameter("orchard",(level-1)%6<2)
+		valley.material.set_shader_parameter("afternoon",float((level-1)%6)/5.)
+	foundations.queue_redraw()
+	set_weather(visible)
+	tracks.clear()
 	now=0.
 	for i in 2:
+		towers[i].texture=SpringFort if spring else FORT
 		towers[i].show()
 		towers[i].material.set_shader_parameter("hit",0.)
 		sparkle[i]=0.
@@ -124,9 +184,10 @@ func reset_field():
 func pan(x:float):
 	offset=x
 	far_layer.position.x=-x*.086
-	pines.position.x=-x*.264
+	forest.position.x=-x*.129
+	bridge.position.x=-x*.182
 	road.position.x=-x
-	powder.position.x=-x
+	valley.position.x=-x*.182
 	edge.position.x=-x*1.16
 
 func interact(b,clock):
@@ -140,6 +201,10 @@ func interact(b,clock):
 			sparkle[t]=maxf(0.,sparkle[t]-.21)
 			towers[t].material.set_shader_parameter("hit",sparkle[t])
 		towers[t].material.set_shader_parameter("discharge",maxf(0.,b.defense[t]-.89)*3.)
+	if spring:
+		if b.ticks%2==0:meadow.trample(b.team)
+		return
+	tracks.advance(b,clock)
 	if b.ticks%2:return
 	for g:Sprite2D in grass:
 		if g.position.x<offset-75 or g.position.x>offset+1680:continue
@@ -151,16 +216,3 @@ func interact(b,clock):
 			if patches.has(col):
 				for g:Sprite2D in patches[col]:
 					if absf(g.position.y-s.y)<16. and absf(g.position.x-s.x)<28.:g.skew=-s.dir*.8
-			if (int(b.ticks/2.)+s.id)%6==0:
-				prints[cursor]=Vector4(s.x,s.y,clock,s.dir)
-				cursor=(cursor+1)%prints.size()
-	powder.queue_redraw()
-
-func draw_tracks():
-	for p in prints:
-		var t=(now-p.z)*2.4
-		if p.w==0 or t>=1. or t<0.:continue
-		var q=Vector2(p.x,p.y)
-		powder.draw_line(q-Vector2(4,0),q+Vector2(5,0),Color(.22,.33,.52,.31*(1.-t)),3)
-		for j in 3:
-			powder.draw_circle(q-Vector2(p.w*(6+t*(22+j*7)),(j+1)*sin(PI*t)*5),3.6-1.7*t,Color(1,1,1,.88*(1.-t)))

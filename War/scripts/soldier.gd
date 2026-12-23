@@ -1,5 +1,16 @@
 extends Node2D
+const Poses=preload("res://scripts/poses.gd")
 const RULES=preload("res://scripts/battle.gd")
+const OWL=preload("res://scripts/owl.gd")
+const RIGS={2:preload("res://Owl.tscn"),10:preload("res://Wolf.tscn")}
+var rig
+var animator
+# Blend on simulation time. The animation player is sampled by distance, even at 2x.
+var wolf_joints:Array[Node]
+var wolf_from:Array[Transform2D]
+var wolf_blend=0.
+const WOLF_HEIGHT=704.
+const WOLF_STRIDE=960.
 const FOX=preload("res://art/Fox_poses.png")
 const YETI=preload("res://art/Yeti_poses.png")
 const ATLAS=preload("res://art/army.png")
@@ -14,6 +25,10 @@ var mode=-1
 var time=0.
 var walk_blend=0.
 var falling=false
+var fall_time=.31
+var flinch=0.
+var transform_time=0.
+var dashing=false
 var bar=Node2D.new()
 func present(alpha:float):
 	var goal=Vector2(s.x,s.y)
@@ -54,7 +69,19 @@ func setup(unit):
 	bar.draw.connect(draw_bar)
 	body.add_child(art)
 	art.material=material_for(false)
-	if s.type==0 or s.type==2:
+	if RIGS.has(s.type):
+		rig=RIGS[s.type].instantiate()
+		body.add_child(rig)
+		rig.scale=Vector2.ONE*h/(OWL.HEIGHT if s.type==2 else WOLF_HEIGHT)
+		animator=rig.get_node("AnimationPlayer")
+		animator.pause()
+		if s.type==2:rig.setup_battle(art.material)
+		else:
+			wolf_joints=rig.find_children("*","Bone2D")
+			for layer in rig.get_children():
+				if layer is Polygon2D:layer.material=art.material
+		fall_time=Poses.FALL_TIME
+	elif s.type==0:
 		art.texture=ATLAS
 		art.region_enabled=true
 		art.region_rect=crop(s.type)
@@ -64,11 +91,12 @@ func setup(unit):
 	elif s.type==1 or s.type==3:
 		# A shared pose atlas replaces a live skeleton in each crowd instance.
 		art.texture=FOX if s.type==1 else YETI
-		art.hframes=10
-		art.vframes=11
+		art.hframes=Poses.COLS
+		art.vframes=Poses.ROWS
 		art.centered=false
-		art.offset=Vector2(-118 if s.type==1 else -151,-205)
-		art.scale=Vector2.ONE*h/(126. if s.type==1 else 137.7)
+		art.offset=-(Poses.FOX_ORIGIN if s.type==1 else Poses.YETI_ORIGIN)
+		art.scale=Vector2.ONE*h/(111. if s.type==1 else 137.7)
+		fall_time=Poses.FALL_TIME
 	else:
 		art.texture=NEW_ART[s.type-4]
 		art.scale=Vector2.ONE*h/art.texture.get_height()
@@ -84,19 +112,27 @@ func recycle():
 	s=null
 
 func reuse(unit):
+	wolf_blend=0.
 	s=unit
 	falling=false
+	flinch=0.
+	transform_time=0.
+	dashing=false
 	modulate=Color.WHITE
 	rotation=0.
 	grow=1.
 	mode=-1
 	last_pose=-1
+	flinch=0.
 	last_hp=-1.
 	time=0.
 	walk_blend=0.
 	previous=[-1.,false]
 	for m in materials:
 		m.set_shader_parameter("fire",0.)
+		m.set_shader_parameter("ice",0.)
+		m.set_shader_parameter("flash",0.)
+		m.set_shader_parameter("boost",0.)
 	bar.show()
 	show()
 	sync(0.,false)
@@ -104,6 +140,7 @@ func reuse(unit):
 func evolve():
 	mode=s.evo
 	if mode==0:return
+	if s.type==3:transform_time=.56
 	for m in materials:
 		m.set_shader_parameter("fire" if mode==1 else "ice",1.)
 	if halo:
@@ -144,6 +181,63 @@ func evolve():
 	sparks.color_ramp=ramp
 	sparks.emitting=true
 
+func combat_frame(dt,attack):
+	# Bake the impact marker onto the first frame where damage has landed.
+	# The yeti connects 1/3 into its punch, the fox halfway through the slash.
+	flinch=maxf(0.,flinch-dt)
+	if last_hp>s.hp and flinch<=0. and s.action<=0.:flinch=Poses.HURT_TIME
+	if s.action>0.:
+		flinch=0.
+		if s.type==1:
+			if dashing:return Poses.sample(Poses.SPECIAL,Poses.END,attack)
+			return Poses.sample(Poses.ATTACK,Poses.HURT,attack)
+		if attack<.5:return Poses.sample(Poses.ATTACK,Poses.ATTACK+10,attack*2.)
+		return Poses.sample(Poses.ATTACK+10,Poses.HURT,attack*2.-1.)
+	if transform_time>0.:
+		transform_time=maxf(0.,transform_time-dt)
+		return Poses.sample(Poses.SPECIAL,Poses.END,1.-transform_time/.56)
+	if s.stun>0.:return Poses.HURT+2
+	if flinch>0.:return Poses.sample(Poses.HURT,Poses.FALL,1.-flinch/Poses.HURT_TIME)
+	if s.walk:
+		# Track actual distance traveled, including changes in movement speed.
+		var stride_length=72. if s.type==1 else 63.
+		var cycle=fposmod(s.step/(stride_length*.057),1.)
+		return Poses.sample(Poses.WALK,Poses.ATTACK,cycle)
+	return Poses.sample(Poses.IDLE,Poses.WALK,fposmod(time+s.id*.22,2.4)/2.4)
+
+func set_motion(clip:String,phase:float,dt:=0.):
+	if s.type==2:
+		rig.pose(clip,phase,s.age,s.id)
+	else:
+		if animator.assigned_animation!=clip:
+			wolf_blend=.10 if dt>0. else 0.
+			if wolf_blend>0.:
+				wolf_from.clear()
+				for joint in wolf_joints:wolf_from.append(joint.transform)
+			animator.play(clip)
+			animator.pause()
+		animator.seek(animator.current_animation_length*phase,true)
+		wolf_blend=maxf(0.,wolf_blend-dt)
+		if wolf_blend>0.:
+			var amount=smoothstep(0.,.10,wolf_blend)
+			for i in wolf_joints.size():
+				var joint=wolf_joints[i]
+				joint.transform=joint.transform.interpolate_with(wolf_from[i],amount)
+
+func update_rig(dt,attack):
+	body.scale=Vector2(s.dir,1.)
+	flinch=maxf(0.,flinch-dt)
+	if last_hp>s.hp and flinch<=0. and s.action<=0.:flinch=Poses.HURT_TIME
+	if s.action>0.:
+		flinch=0.
+		set_motion("attack",attack,dt)
+	elif s.stun>0.:set_motion("hurt",.34,dt)
+	elif flinch>0.:set_motion("hurt",1.-flinch/Poses.HURT_TIME,dt)
+	elif s.walk:
+		set_motion("walk",fposmod(time/1.2 if s.type==2 else s.step/(WOLF_STRIDE*h/WOLF_HEIGHT*.057),1.),dt)
+	else:
+		set_motion("idle",fposmod((time+s.id*.24)/(OWL.PERIOD if s.type==2 else 2.67),1.),dt)
+
 func sync(dt,boosted):
 	if falling:return
 	if mode!=s.evo:evolve()
@@ -156,20 +250,21 @@ func sync(dt,boosted):
 	walk_blend=move_toward(walk_blend,1. if s.walk else 0.,dt*9.)
 	var stride=sin(s.step)*walk_blend if s.type<4 else 0.
 	grow=move_toward(grow,1.20 if s.evo else (1.0+.06*minf(1.,s.credit) if s.type==3 else 1.),dt*.55)
-	if s.type>=4:lunge=0.
-	body.scale=Vector2(s.dir*(1.+lunge*.06),1.+.022*sin(time*4+s.id)-lunge*.05)*grow
-	if s.type>=4:body.scale=Vector2(s.dir,1.)
-	body.position=Vector2(s.dir*lunge*(14 if s.type==0 else 6),-absf(stride)*6)
-	body.rotation=s.dir*(stride*.09+lunge*(.22 if s.type==0 else .07))
-	if s.type==2:body.position.y+=-13+sin(time*4.+s.id)*6-14*lunge
-	if s.type==1 or s.type==3:
-		var pose=int(fposmod(time+s.id*.22,2.4)*25.)
-		if s.action>0:
-			pose=80+mini(29,int((.8*attack if attack<.5 else .4+(attack-.5)*1.6)*25.))
-		elif walk_blend>.35 and s.type==3:pose=60+int(fposmod(s.step*.1273,.8)*25.)
+	if rig:update_rig(dt,attack)
+	elif s.type==1 or s.type==3:
+		# Foot placement, weight transfer and the weapon arc are already in the rig.
+		body.scale=Vector2(s.dir,1.)*grow
+		var pose=combat_frame(dt,attack)
+		if dashing and s.action<=0. and not s.pending:dashing=false
 		if pose!=last_pose:
 			art.frame=pose
 			last_pose=pose
+	else:
+		if s.type>=4:lunge=0.
+		body.scale=Vector2(s.dir*(1.+lunge*.06),1.+.022*sin(time*4+s.id)-lunge*.05)*grow
+		if s.type>=4:body.scale=Vector2(s.dir,1.)
+		body.position=Vector2(s.dir*lunge*(14 if s.type==0 else 6),-absf(stride)*6)
+		body.rotation=s.dir*(stride*.09+lunge*(.22 if s.type==0 else .07))
 	if s.flash!=previous[0] or boosted!=previous[1]:
 		previous=[s.flash,boosted]
 		for m in materials:
@@ -205,8 +300,26 @@ func draw_bar():
 func fall():
 	falling=true
 	bar.hide()
+	if halo:
+		halo.hide()
+		sparks.emitting=false
+		sparks.hide()
+	if rig:
+		art.material.set_shader_parameter("flash",0.)
+		set_motion("fall",0.)
+	elif s.type==1 or s.type==3:
+		art.material.set_shader_parameter("flash",0.)
+		art.frame=Poses.FALL
 
 func fade(progress):
+	if rig:
+		set_motion("fall",progress)
+		modulate.a=1.-smoothstep(.62,1.,progress)
+		return
+	if s.type==1 or s.type==3:
+		art.frame=Poses.sample(Poses.FALL,Poses.SPECIAL,progress)
+		modulate.a=1.-smoothstep(.64,1.,progress)
+		return
 	position=Vector2(s.x-s.dir*39*progress,s.y)
 	rotation=-s.dir*.75*progress
 	modulate.a=1.-progress

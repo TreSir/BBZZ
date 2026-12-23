@@ -21,7 +21,7 @@ const BANK={
 	"siege":[-13,340,FIELD],
 }
 const VARIANTS={"step":3,"blade":2,"paw":2}
-const HIT=["shield","blade","spark","slam","paw","thrust","pierce","knife","splash","tusk"]
+const HIT=["shield","blade","spark","slam","paw","thrust","pierce","knife","splash","tusk","paw"]
 const BATTLE=preload("res://scripts/battle.gd")
 var pools=[[],[],[]]
 var clips={}
@@ -143,4 +143,3 @@ func battle_event(kind,s,other,camera:float):
 			at("siege",BATTLE.GATE if s.team else BATTLE.WORLD-BATTLE.GATE,camera)
 		"fall","dash","blink","arrow","seed","bolt","heal","chain","stomp":
 			at(kind,s.x,camera)
-

@@ -10,6 +10,7 @@ func test():
 	game=load("res://Battle.tscn").instantiate()
 	root.add_child(game)
 	game.check=true
+	game.music.stop()
 	game.tower.roster=game.Tower.DEFAULT.duplicate()
 	game.tower.level=6
 	game.reset()
@@ -69,4 +70,6 @@ func test():
 	click.pressed=false
 	root.push_input(click,true)
 	await shot("dismiss")
+	game.queue_free()
+	await create_timer(.12).timeout
 	quit()

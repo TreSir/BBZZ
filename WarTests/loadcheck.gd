@@ -7,6 +7,8 @@ func test():
 	game=load("res://Battle.tscn").instantiate()
 	root.add_child(game)
 	game.mute=true
+	var args=OS.get_cmdline_user_args()
+	if args.size()>2:game.tower.level=maxi(1,int(args[2]))
 	if "screen" in game:
 		game.screen="battle"
 		game.reset()
@@ -15,9 +17,10 @@ func test():
 	b.rng.seed=897
 	b.start()
 	b.release()
-	var args=OS.get_cmdline_user_args()
 	var count=int(args[0]) if args.size()>0 else 160
-	var types=int(args[1]) if args.size()>1 else 4
+	var types=clampi(int(args[1]),1,b.UNITS.size()) if args.size()>1 else 4
+	# Include the eleventh unit even when the saved roster only has ten slots.
+	b.allowed=range(types)
 	for t in 2:
 		while b.team[t].size()<count/2:
 			var k=b.team[t].size()%types

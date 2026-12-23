@@ -9,6 +9,7 @@ var tower=Tower.new()
 var screen="title"
 var perf_mode=false
 var pending_save=-1
+var pending_unit=-1
 var show_fps=false
 var last_fps=0
 var frames=0
@@ -99,9 +100,15 @@ func menu(next):
 		fallen.clear()
 		effects.clear()
 	screen=next
+	ui.presets_open=false
+	ui.library.cancel()
+	if next=="prepare":
+		ui.library.scroll_to(0)
+		ui.library.back.queue_redraw()
 	if not perf_mode:
 		Engine.max_fps=240 if screen=="battle" else 60
 	tower.slot=-1
+	pending_unit=-1
 	pending_save=-1
 	ttl=0.
 	pause=false
@@ -120,7 +127,8 @@ func route(cmd:String):
 	var parts=cmd.split("_")
 	var idx=int(parts[1]) if parts.size()>1 else -1
 	if parts[0]!="save":pending_save=-1
-	tower.slot=tower.slot if parts[0]=="slot" else -1
+	if parts[0] not in ["slot","unit"]:tower.slot=-1
+	if parts[0]!="slot":pending_unit=-1
 	match parts[0]:
 		"play","modes":
 			menu("modes")
@@ -132,14 +140,40 @@ func route(cmd:String):
 			if not tower.roster.is_empty():tower.save()
 			menu("title")
 		"prepare":menu("prepare")
-		"page":tower.page=clampi(idx,0,Tower.chapter(tower.unlocked))
+		"page":
+			if tower.can_play(idx*Tower.STAGES.size()+1):tower.page=idx
 		"level":
-			if idx>=1 and idx<=tower.unlocked:
+			if tower.can_play(idx):
 				tower.level=idx
 				menu("prepare")
-		"unit":tower.toggle(idx)
-		"slot":tower.swap_at(idx)
+		"unit":
+			if idx not in tower.roster and tower.roster.size()==Battle.SLOTS:
+				if tower.slot>=0:
+					tower.roster[tower.slot]=idx
+					tower.slot=-1
+					ttl=0.
+				else:
+					pending_unit=idx
+					note("点击下方头像，换上"+Battle.UNITS[idx].name)
+			else:
+				tower.toggle(idx)
+				ttl=0.
+		"presets":
+			ui.presets_open=not ui.presets_open
+			ttl=0.
+		"preset":
+			ui.preset=idx
+			ui.presets_open=false
+			if tower.saves[idx].is_empty():note("已选择空位，点击保存图标存入当前阵容")
+			else:note(tower.load_preset(idx))
+		"slot":
+			if pending_unit>=0:
+				tower.roster[idx]=pending_unit
+				pending_unit=-1
+				ttl=0.
+			else:tower.swap_at(idx)
 		"save":
+			ui.presets_open=false
 			if not tower.saves[idx].is_empty() and pending_save!=idx:
 				pending_save=idx
 				note("再点一次确认覆盖阵容 %d"%(idx+1))
@@ -147,8 +181,10 @@ func route(cmd:String):
 				var msg=tower.store_preset(idx)
 				note(msg)
 				pending_save=-1
-		"load":note(tower.load_preset(idx))
-		"all":tower.roster=Tower.DEFAULT.duplicate()
+		"all":
+			for kind in Battle.UNITS.size():
+				if tower.roster.size()>=Battle.SLOTS:break
+				if kind not in tower.roster:tower.roster.append(kind)
 		"empty":tower.roster=[]
 		"suggest":tower.roster=Tower.stage(tower.level).loadout.duplicate()
 		"challenge":
@@ -160,7 +196,7 @@ func route(cmd:String):
 			reset()
 			return
 		"next":
-			tower.level=mini(tower.unlocked,tower.level+1)
+			if tower.can_play(tower.level+1):tower.level+=1
 			menu("prepare")
 		"exit":get_tree().quit()
 		_:return
@@ -198,6 +234,8 @@ func save_audio():
 
 func toggle_settings():
 	if drag in SLIDERS:save_audio()
+	ui.library.cancel()
+	ui.presets_open=false
 	settings_open=not settings_open
 	drag=""
 	if screen=="battle":
@@ -260,7 +298,7 @@ func reset(audible:=true):
 	cam_now=0.
 	cam_display=0.
 	all_actors.clear()
-	land.reset_field()
+	land.reset_field(tower.level)
 	for o in sprites.values():recycle(o)
 	for item in fallen:recycle(item[0])
 	countdown=3.
@@ -292,7 +330,7 @@ func note(msg):
 	ttl=1.65
 
 func recycle(o):
-	var key=o.s.team*Battle.SLOTS+o.s.type
+	var key=o.s.team*Battle.UNITS.size()+o.s.type
 	if not pool.has(key):pool[key]=[]
 	if pool[key].size()>=40:
 		o.queue_free()
@@ -301,7 +339,7 @@ func recycle(o):
 	pool[key].append(o)
 
 func spawn(s):
-	var key=s.team*Battle.SLOTS+s.type
+	var key=s.team*Battle.UNITS.size()+s.type
 	var o
 	if pool.has(key) and not pool[key].is_empty():
 		o=pool[key].pop_back()
@@ -314,11 +352,11 @@ func spawn(s):
 	all_actors.append(o)
 
 func warm_up():
-	if warm>=40:return
+	if warm>=4*Battle.UNITS.size():return
 	var s=Battle.Soldier.new()
-	s.team=int(warm/10.)%2
+	s.team=floori(float(warm)/Battle.UNITS.size())%2
 	s.dir=1 if s.team==0 else -1
-	s.type=warm%10
+	s.type=warm%Battle.UNITS.size()
 	s.id=warm
 	s.hp=Battle.UNITS[s.type].hp
 	s.cap=s.hp
@@ -339,6 +377,7 @@ func _notification(what):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and tower and not tower.roster.is_empty():tower.save()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		drag=""
+		if ui:ui.library.cancel()
 		release_order()
 
 func choose(i,source):
@@ -444,6 +483,17 @@ func _dispatch_input(e):
 	if settings_open:
 		settings_input(e)
 		return
+	if screen=="prepare":
+		if ui.presets_open:
+			if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+				var choice=ui.at(e.position)
+				ui.suppress_hover()
+				if choice is String:handle(choice)
+				else:ui.presets_open=false
+			elif e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
+				ui.presets_open=false
+			return
+		if ui.library.consume(e):return
 	if screen!="battle":
 		if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
 			ui.suppress_hover()
@@ -460,8 +510,7 @@ func _dispatch_input(e):
 					"title":route("play")
 					"modes":route("climb")
 					"stages":
-						var first=tower.page*6+1
-						route("level_%d"%clampi(tower.level,first,mini(first+5,tower.unlocked)))
+						route("level_%d"%tower.selected_on_page())
 					"prepare":route("challenge")
 		return
 	if e is InputEventMouseButton:
@@ -525,6 +574,7 @@ func on_event(kind,s,other,value):
 		"hit":
 			add_fx("strike",other,s,.27,value)
 			if s.type==3:add_fx("slam",other,s,.48,s.evo)
+		"rend":add_fx("rend",other,s,.26)
 		"bolt","arrow","seed":
 			add_fx(kind,s,other,value)
 		"heal":add_fx(kind,s,null,.47)
@@ -540,7 +590,9 @@ func on_event(kind,s,other,value):
 		"defend":add_fx("guard",s,null,.24)
 		"boost":
 			if s.id%3==0:add_fx(kind,s,null,.65,value)
-		"dash":add_fx(kind,s,null,.24)
+		"dash":
+			sprites[s.id].dashing=true
+			add_fx(kind,s,null,.24)
 func add_fx(kind,s,t,dur,v=0):
 	if effects.size()>=120 or absf(s.x-scroll-800.)>1250.:return
 	fx_push(kind,Vector2(s.x,s.y),t,dur,v,s.dir)
@@ -593,15 +645,24 @@ func paint_fx():
 				fx.draw_set_transform(Vector2.ZERO)
 			"bolt","chain":
 				var q=Vector2(end.x,end.y-51)
-				var from=p+Vector2(25*d,-79)
+				var from=p+Vector2(0,-51) if k=="chain" else p+Vector2(d*Actor.OWL.GEM.x,Actor.OWL.GEM.y)*(Battle.UNITS[2].size/Actor.OWL.HEIGHT)
 				if k=="chain":
 					fx.draw_line(from,q,Color("cd8bff",a),5,true)
 				else:
 					var tip=from.lerp(q,u)-Vector2(0,75*sin(PI*u))
-					fx.draw_line(tip,tip+Vector2(-d*33,9*cos(u*PI)),Color("8855e7"),6,true)
-					fx.draw_circle(tip,13,Color(.54,.2,1.,.35))
-					fx.draw_circle(tip,8,Color("9552eb"))
-					fx.draw_circle(tip,5,Color.WHITE)
+					var tail=Vector2(from.x-q.x,from.y-q.y+75.*PI*cos(u*PI)).normalized()
+					fx.draw_line(tip,tip+tail*36.,Color("8855e7"),6,true)
+					fx.draw_line(tip,tip+tail*25.,Color("e694ff"),2,true)
+					fx.draw_circle(tip,14,Color(.54,.2,1.,.4))
+					Actor.OWL.spark(fx,tip,17.,Actor.OWL.PINK)
+					Actor.OWL.spark(fx,tip,12.,Color.WHITE)
+					Actor.OWL.spark(fx,tip+tail*26.,5.,Actor.OWL.STAR)
+			"rend":
+				for j in 3:
+					var c=p+Vector2((j-1)*12,-48)
+					var trail=Vector2(d*25,-38)
+					fx.draw_line(c-trail*u,c+trail*a,Color("20385c",a),6.*a,true)
+					fx.draw_line(c-trail*u,c+trail*a,Color("59ffff",a),3.*a,true)
 			"dash":
 				for j in 4:
 					var q=p-Vector2(d*30,20+j*16)
@@ -636,7 +697,7 @@ func tick():
 		if b.towers.has(0):sound("break")
 		sound(["victory","defeat","draw"][b.won])
 	for i in range(fallen.size()-1,-1,-1):
-		var progress=(seconds-fallen[i][1])/.31
+		var progress=(seconds-fallen[i][1])/fallen[i][0].fall_time
 		if progress>=1.:
 			recycle(fallen[i][0])
 			fallen.remove_at(i)

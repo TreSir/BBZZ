@@ -51,7 +51,7 @@ func test():
 	capture.set_recording_active(true)
 	await create_timer(.15).timeout
 	await click_at(Vector2(20,20))
-	await click_at(Vector2(765,639),MOUSE_BUTTON_LEFT,.095,true)
+	await click_at(Vector2(1105,568),MOUSE_BUTTON_LEFT,.095,true)
 	expect(game.screen=="modes","menu transition")
 	await click_at(Vector2(300,450),MOUSE_BUTTON_RIGHT)
 	await click_at(Vector2(300,450),MOUSE_BUTTON_MIDDLE)
@@ -81,4 +81,3 @@ func test():
 	AudioServer.remove_bus_effect(bus,AudioServer.get_bus_effect_count(bus)-1)
 	print("Mouse audio check ",errors," errors")
 	quit(errors)
-

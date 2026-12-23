@@ -64,5 +64,39 @@ func _initialize():
 	b.towers[0]-=1
 	b.advance()
 	expect(b.won==1 and b.elapsed==600.,"time limit")
+	check_wolf()
 	print("Rules: ",errors," errors")
 	quit(errors)
+
+func check_wolf():
+	var b=Rules.new()
+	b.configure(1,[2,10])
+	b.start()
+	b.press(10)
+	b.release()
+	var wolf=b.team[0][0]
+	expect(b.history[0][10]==1 and b.left[0]==58 and b.gold[0]==530 and b.income[0]==607,"wolf recruitment")
+	var near=b.team[1][0]
+	near.x=wolf.x+20.
+	near.y=wolf.y
+	var foe=Rules.Soldier.new()
+	foe.type=1
+	foe.team=1
+	foe.cap=200.
+	foe.hp=80.
+	foe.x=wolf.x+76.
+	foe.y=wolf.y+55.
+	b.team[1].append(foe)
+	wolf.focus=weakref(near)
+	expect(b.find_enemy(wolf)==foe,"hunt low health over current target")
+	wolf.hp=60.
+	wolf.target=weakref(foe)
+	b.impact(wolf)
+	expect(is_equal_approx(foe.hp,30.4) and wolf.hp==60.,"40 percent threshold and no heal before kill")
+	b.impact(wolf)
+	expect(foe.dead and is_equal_approx(wolf.hp,93.2),"kill heals 20 percent")
+	wolf.hp=wolf.cap-1.
+	near.hp=1.
+	wolf.target=weakref(near)
+	b.impact(wolf)
+	expect(wolf.hp==wolf.cap,"heal cap")
