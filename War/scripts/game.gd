@@ -3,6 +3,7 @@ const Battle=preload("res://scripts/battle.gd")
 const Actor=preload("res://scripts/soldier.gd")
 const UI=preload("res://scripts/ui.gd")
 const Tower=preload("res://scripts/tower.gd")
+const Crystal=preload("res://scripts/skywing.gd")
 const Landscape=preload("res://scripts/landscape.gd")
 var land=Landscape.new()
 var tower=Tower.new()
@@ -590,7 +591,7 @@ func on_event(kind,s,other,value):
 		"stomp":add_fx(kind,s,null,.53)
 		"blink":add_fx(kind,s,null,.35)
 		"cannon":
-			var origin=Vector2(Battle.GATE if s.team==1 else Battle.WORLD-Battle.GATE,288)
+			var origin=land.towers[1-s.team].fire(3.+seconds-Battle.STEP)
 			fx_push(kind,origin,s,value,s.team,-s.dir)
 		"chain":add_fx(kind,s,other,.23)
 		"siege":
@@ -630,18 +631,22 @@ func paint_fx():
 		var end=e[2]
 		var col=Color("a8edff") if v!=1 else Color("ff7b2d")
 		match k:
-			"cannon","arrow","seed":
+			"cannon":
+				var target=Vector2(end.x,end.y-39)
+				var tip=Crystal.projectile(fx,p,target,u*e[4],e[4],v==1)
+				spell_lights.cast(tip,Crystal.BLUE if v else Crystal.RED,.65)
+			"arrow","seed":
 				var q=Vector2(end.x,end.y-39)
-				var start=p if k=="cannon" else p+Vector2(13*d,-47)
+				var start=p+Vector2(13*d,-47)
 				var tip=start.lerp(q,u)-Vector2(0,66*sin(PI*u))
 				var line=(q-start-Vector2(0,205*cos(PI*u))).normalized()
 				if k=="arrow":
 					fx.draw_line(tip-line*27,tip,Color("6e341d"),2.6,true)
 					fx.draw_colored_polygon([tip+line*7,tip-line*4+line.orthogonal()*4,tip-line*4-line.orthogonal()*4],Color("1a294e"))
 				else:
-					var c=Color("50f997") if k=="seed" else (Color("36caff") if v else Color("ff4b38"))
-					spell_lights.cast(tip,c,.62 if k=="cannon" else .28)
-					var r=11. if k=="cannon" else 5.
+					var c=Color("50f997")
+					spell_lights.cast(tip,c,.28)
+					var r=5.
 					fx.draw_line(tip-line*40,tip,Color(c,.65),r,true)
 					fx.draw_circle(tip,r*1.8,Color(c,.38))
 					fx.draw_circle(tip,r,c)
@@ -748,6 +753,11 @@ func render_units(dt):
 	if not result:sfx.march(all_actors,cam_display,land.spring)
 	ui.queue_redraw()
 
+func update_battle_clock():
+	var clock=seconds+accumulator+3.-countdown
+	RenderingServer.global_shader_parameter_set("battle_clock",clock)
+	land.pose_crystals(clock)
+
 func _process(delta):
 	if check:return
 	var duck=not mute and Time.get_ticks_msec()<sfx.duck_until
@@ -766,12 +776,11 @@ func _process(delta):
 	if screen!="battle":
 		if screen=="prepare" or show_fps:ui.queue_redraw()
 		return
-	if not pause and not result:
-		RenderingServer.global_shader_parameter_set("battle_clock",seconds+accumulator+3.-countdown)
 	if not pause and countdown>0:
 		warm_up()
 		var previous=ceili(countdown)
 		countdown=maxf(0.,countdown-minf(delta,.1))
+		update_battle_clock()
 		if countdown==0.:
 			b.start()
 			sound("start")
@@ -789,6 +798,7 @@ func _process(delta):
 			tick()
 			accumulator-=Battle.STEP
 			advanced+=Battle.STEP
+		update_battle_clock()
 		if advanced>0.:render_units(advanced)
 		var alpha=accumulator/Battle.STEP
 		show_camera(lerpf(cam_prev,cam_now,alpha))

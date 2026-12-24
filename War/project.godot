@@ -35,7 +35,6 @@ battle_clock={
 "type": "float",
 "value": 0.0
 }
-
 battle_pan={
 "type": "float",
 "value": 0.0
@@ -43,6 +42,10 @@ battle_pan={
 meadow_phase={
 "type": "float",
 "value": -1.0
+}
+crystal_ground={
+"type": "vec3",
+"value": Vector3(-2000, -2000, 580)
 }
 
 [testing]

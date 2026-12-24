@@ -1,0 +1,75 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/skywing.gd" id="1"]
+[ext_resource type="Texture2D" path="res://art/scenes/crystal/skywing.png" id="2"]
+
+[node name="Skywing" type="Node2D"]
+script = ExtResource("1")
+
+[node name="Skeleton2D" type="Skeleton2D" parent="."]
+
+[node name="Plinth" type="Bone2D" parent="Skeleton2D"]
+position = Vector2(0, 0)
+rest = Transform2D(1, 0, 0, 1, 0, 0)
+auto_calculate_length_and_angle = false
+length = 30.0
+
+[node name="Art" type="Sprite2D" parent="Skeleton2D/Plinth"]
+light_mask = 2
+texture = ExtResource("2")
+scale = Vector2(0.275, 0.275)
+centered = false
+offset = Vector2(-511, -504)
+region_enabled = true
+region_rect = Rect2(106, 32, 1044, 522)
+region_filter_clip_enabled = true
+
+[node name="Pennant" type="Bone2D" parent="Skeleton2D"]
+position = Vector2(-55, -85)
+rest = Transform2D(1, 0, 0, 1, -55, -85)
+auto_calculate_length_and_angle = false
+length = 30.0
+
+[node name="Art" type="Sprite2D" parent="Skeleton2D/Pennant"]
+light_mask = 2
+texture = ExtResource("2")
+scale = Vector2(0.275, 0.275)
+centered = false
+offset = Vector2(-376, -58)
+region_enabled = true
+region_rect = Rect2(816, 765, 414, 312)
+region_filter_clip_enabled = true
+
+[node name="Wing" type="Bone2D" parent="Skeleton2D"]
+position = Vector2(-55, -115)
+rest = Transform2D(1, 0, 0, 1, -55, -115)
+auto_calculate_length_and_angle = false
+length = 30.0
+
+[node name="Art" type="Sprite2D" parent="Skeleton2D/Wing"]
+light_mask = 2
+texture = ExtResource("2")
+scale = Vector2(0.238, 0.238)
+centered = false
+offset = Vector2(-275, -490)
+region_enabled = true
+region_rect = Rect2(403, 592, 380, 592)
+region_filter_clip_enabled = true
+
+[node name="Heart" type="Bone2D" parent="Skeleton2D"]
+position = Vector2(0, -251)
+rest = Transform2D(1, 0, 0, 1, 0, -251)
+auto_calculate_length_and_angle = false
+length = 30.0
+
+[node name="Art" type="Sprite2D" parent="Skeleton2D/Heart"]
+light_mask = 2
+texture = ExtResource("2")
+scale = Vector2(0.303, 0.303)
+centered = false
+offset = Vector2(-185, -334)
+region_enabled = true
+region_rect = Rect2(21, 586, 368, 664)
+region_filter_clip_enabled = true
+
+[node name="Radiance" type="Node2D" parent="."]

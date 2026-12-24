@@ -1,5 +1,6 @@
 shader_type canvas_item;
 #include "res://fx/daylight.gdshaderinc"
+#include "res://fx/foundation.gdshaderinc"
 uniform sampler2D pressure : filter_linear, repeat_disable;
 
 
@@ -52,6 +53,10 @@ void vertex() {
 		opacity = .84 * smoothstep(.11,.55,behind-press*.69) * smoothstep(.27,.74,behind);
 		VERTEX.y -= tip * h * flatten * .7;
 		c = mix(vec3(.20,.44,.13),vec3(.72,.88,.22),tip*(.5+.5*seed));
+	}
+	vec2 foot = foot_coords(p);
+	if (foot.x < 175. && abs(foot.y) < 28.) {
+		c *= 1. - vec3(.55,.39,.22)*footing(foot)*(1.-tip*.84);
 	}
 	float margin = 1. - smoothstep(399.,431.,p.y);
 	c = mix(c,c*vec3(.77,.93,1.)+vec3(.013,.025,.083),margin);

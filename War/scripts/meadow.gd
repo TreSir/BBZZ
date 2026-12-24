@@ -3,6 +3,7 @@ extends Node2D
 # Each section is culled independently. UV stores the rooted position in battlefield
 # coordinates. Vertex colors pack tip weight, random variation and plant type.
 const RULES=preload("res://scripts/battle.gd")
+const FOOT_Y=preload("res://scripts/skywing.gd").FOOT_Y
 const Shore=preload("res://scripts/lakeshore.gd")
 const SECTIONS=8
 const WIDTH=RULES.WORLD/SECTIONS
@@ -17,6 +18,10 @@ var shader=ShaderMaterial.new()
 var points=PackedVector2Array()
 var roots=PackedVector2Array()
 var values=PackedColorArray()
+var front_points=PackedVector2Array()
+var front_roots=PackedVector2Array()
+var front_values=PackedColorArray()
+var in_front=false
 
 func _ready():
 	add_child(shore)
@@ -26,6 +31,12 @@ func _ready():
 	shader.set_shader_parameter("pressure",contact.stamp)
 	for i in SECTIONS:
 		build_section(i*WIDTH)
+	# Move only the grass at the foot of each tower above its masonry.
+	# Keep the existing roots, wind phase, sunlight and trample response.
+	points=front_points
+	roots=front_roots
+	values=front_values
+	finish_patch(1)
 	# Use a second pass so the seeded positions of existing flowers stay unchanged.
 	build_fringe()
 	add_child(grove)
@@ -36,6 +47,11 @@ func vertex(p:Vector2,root:Vector2,data:Color):
 	if root.y<RULES.TOP:
 		var blend=1.-smoothstep(float(TOP),RULES.TOP,root.y)
 		p.y+=(shore.verge(root.x)-TOP)*blend
+	if in_front:
+		front_points.append(p)
+		front_roots.append(root)
+		front_values.append(data)
+		return
 	points.append(p)
 	roots.append(root)
 	values.append(data)
@@ -52,7 +68,10 @@ func build_section(left:float):
 		var depth=float(row)/DEPTH
 		for col in 48:
 			var center=Vector2(left+(col+rng.randf())*WIDTH/48.,TOP+row+rng.randf()*4.)
+			var dx=absf(minf(center.x,RULES.WORLD-center.x)-RULES.GATE)
+			in_front=dx<155. and center.y>=FOOT_Y-4. and center.y<=FOOT_Y+14.
 			var size=(9.+depth*6.+border*(7.+depth*9.))*rng.randf_range(.58,1.18)
+			if in_front:size*=1.+.42*smoothstep(60.,132.,dx)
 			size*=lerpf(.46,1.,smoothstep(0.,35.,row))
 			var hue=rng.randf()
 			for j in 3:
@@ -65,6 +84,7 @@ func build_section(left:float):
 				vertex(tip,p,Color(1,hue,.3))
 			if rng.randf()<.004+border*.047:
 				flower(center,size,hue)
+			in_front=false
 	finish_patch(0)
 
 # The front lip of a footprint overlaps the team disk and the bottom of the paws.

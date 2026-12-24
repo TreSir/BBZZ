@@ -10,10 +10,8 @@ const FLORA=[
 	preload("res://art/scenes/pass/props/pine.png"),
 	preload("res://art/scenes/pass/props/crystal.png"),
 ]
-const FORT=preload("res://art/scenes/pass/bastion.png")
-const SHADER=preload("res://fx/crystal.gdshader")
+const Skywing=preload("res://art/scenes/crystal/Skywing.tscn")
 const Tower=preload("res://scripts/tower.gd")
-const SpringFort=preload("res://art/scenes/spring/bastion.png")
 const VALLEYS=[
 	preload("res://art/scenes/spring/orchard.png"),
 	preload("res://art/scenes/spring/valley.png"),
@@ -21,7 +19,6 @@ const VALLEYS=[
 var spring=false
 var valley
 var meadow
-var foundations=Node2D.new()
 var snow_ground=Node2D.new()
 var tracks=preload("res://scripts/tracks.gd").new()
 var far_layer
@@ -36,7 +33,6 @@ var flakes=[]
 var now=0.
 var offset=0.
 var hp=[Rules.BASE,Rules.BASE]
-var sparkle=[0.,0.]
 var seed_gen=RandomNumberGenerator.new()
 
 func picture(container,texture,x,y,w,h):
@@ -68,15 +64,10 @@ func _ready():
 		floor_piece.material=ShaderMaterial.new()
 		floor_piece.material.shader=preload("res://fx/bank.gdshader")
 	snow_ground.add_child(tracks)
-	road.add_child(foundations)
-	foundations.draw.connect(draw_foundations.bind(foundations))
 	for t in 2:
-		var x=Rules.GATE if t==0 else Rules.WORLD-Rules.GATE
-		var tower=picture(road,FORT,x-186,191,372,372)
-		tower.flip_h=t==1
-		tower.material=ShaderMaterial.new()
-		tower.material.shader=SHADER
-		tower.material.set_shader_parameter("enemy",float(t))
+		var tower=Skywing.instantiate()
+		road.add_child(tower)
+		tower.position=Vector2(Rules.GATE if t==0 else Rules.WORLD-Rules.GATE,tower.FOOT_Y)
 		towers.append(tower)
 	# Keep the lane clear. Only the low grass can be brushed by troops.
 	for i in 30:
@@ -127,16 +118,6 @@ func _ready():
 		add_child(snow)
 		flakes.append(snow)
 
-func draw_foundations(layer):
-	for x in [Rules.GATE,Rules.WORLD-Rules.GATE]:
-		layer.draw_set_transform(Vector2(x,546),0.,Vector2(1,.17))
-		layer.draw_circle(Vector2.ZERO,155,Color("4459be29"))
-		layer.draw_circle(Vector2.ZERO,131,Color("373d803a"))
-		layer.draw_set_transform(Vector2.ZERO)
-		if spring:continue
-		layer.draw_texture_rect(FLORA[1],Rect2(x-152,528,54,42),false)
-		layer.draw_texture_rect(FLORA[0],Rect2(x+118,533,38,33),false)
-
 func prop(parent,kind,x,y,width):
 	var obj=Sprite2D.new()
 	obj.texture=FLORA[kind]
@@ -176,16 +157,22 @@ func reset_field(level=1):
 		valley.texture=VALLEYS[floori((level-1)%6/2.)]
 		valley.material.set_shader_parameter("orchard",(level-1)%6<2)
 		valley.material.set_shader_parameter("afternoon",float((level-1)%6)/5.)
-	foundations.queue_redraw()
 	set_weather(visible)
 	tracks.clear()
 	now=0.
 	for i in 2:
-		towers[i].texture=SpringFort if spring else FORT
-		towers[i].show()
-		towers[i].material.set_shader_parameter("hit",0.)
-		sparkle[i]=0.
+		towers[i].reset(i)
 		hp[i]=Rules.BASE
+	sync_ground()
+
+func sync_ground():
+	# Remove contact shading with the destroyed base, even at the result screen.
+	RenderingServer.global_shader_parameter_set("crystal_ground",Vector3(
+		towers[0].position.x if hp[0]>0 else -2000.,
+		towers[1].position.x if hp[1]>0 else -2000.,towers[0].position.y))
+
+func pose_crystals(clock:float):
+	for tower in towers:tower.pose(clock)
 
 func pan(x:float):
 	offset=x
@@ -217,13 +204,11 @@ func interact(b,clock):
 	now=clock
 	for t in 2:
 		if b.towers[t]!=hp[t]:
-			sparkle[t]=.9
 			hp[t]=b.towers[t]
-			if hp[t]==0:towers[t].hide()
-		if sparkle[t]>0.:
-			sparkle[t]=maxf(0.,sparkle[t]-.21)
-			towers[t].material.set_shader_parameter("hit",sparkle[t])
-		towers[t].material.set_shader_parameter("discharge",maxf(0.,b.defense[t]-.89)*3.)
+			if hp[t]==0:
+				towers[t].hide()
+				sync_ground()
+			else:towers[t].hit(3.+clock)
 	if spring:
 		meadow.contact.advance(b,clock)
 		return
