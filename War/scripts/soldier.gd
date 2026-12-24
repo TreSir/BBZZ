@@ -15,11 +15,14 @@ const COAT=preload("res://fx/coat.gdshader")
 var s:RULES.Soldier
 var body=Node2D.new()
 var art=Sprite2D.new()
+var shadow=Sprite2D.new()
+var shadow_joint:Bone2D
+var shadow_rest:Vector2
+static var contact:GradientTexture2D
 var h:float
 var materials=[]
 var mode=-1
 var time=0.
-var walk_blend=0.
 var falling=false
 var fall_time=.31
 var flinch=0.
@@ -63,6 +66,7 @@ func setup(unit):
 	bar.draw.connect(draw_bar)
 	body.add_child(art)
 	art.material=material_for(false)
+	art.light_mask=2
 	var pack=Characters.SETS[s.type]
 	if s.type in [2,10]:
 		rig=pack.model.instantiate()
@@ -70,26 +74,67 @@ func setup(unit):
 		rig.scale=Vector2.ONE*h/(OWL.HEIGHT if s.type==2 else WOLF_HEIGHT)
 		animator=rig.get_node("AnimationPlayer")
 		animator.pause()
-		if s.type==2:rig.setup_battle(art.material)
+		if s.type==2:
+			rig.setup_battle(art.material)
+			for part in rig.assembly+[rig.staff.get_node("Art")]:part.light_mask=2
 		else:
 			wolf_joints=rig.find_children("*","Bone2D")
 			for layer in rig.get_children():
-				if layer is Polygon2D:layer.material=art.material
+				if layer is Polygon2D:
+					layer.material=art.material
+					layer.light_mask=2
 		fall_time=Poses.FALL_TIME
-	elif s.type==1 or s.type==3:
+	elif s.type in [0,1,3]:
 		# A shared pose atlas replaces a live skeleton in each crowd instance.
 		art.texture=pack.battle
 		art.hframes=Poses.COLS
 		art.vframes=Poses.ROWS
 		art.centered=false
-		art.offset=-(Poses.FOX_ORIGIN if s.type==1 else Poses.YETI_ORIGIN)
-		art.scale=Vector2.ONE*h/(111. if s.type==1 else 137.7)
+		if s.type==0:
+			art.offset=-Poses.GOAT_ORIGIN
+			art.scale=Vector2.ONE*h/(Poses.GOAT_SCALE*Poses.GOAT_HEIGHT)
+		else:
+			art.offset=-(Poses.FOX_ORIGIN if s.type==1 else Poses.YETI_ORIGIN)
+			art.scale=Vector2.ONE*h/(111. if s.type==1 else 137.7)
 		fall_time=Poses.FALL_TIME
 	else:
 		art.texture=pack.battle
 		art.scale=Vector2.ONE*h/art.texture.get_height()
-		art.position.y=-h*(.49 if s.type==0 else .48)
+		art.position.y=-h*.48
+	setup_shadow(pack)
 	sync(0,false)
+
+func setup_shadow(pack):
+	if not contact:
+		contact=GradientTexture2D.new()
+		contact.fill=GradientTexture2D.FILL_RADIAL
+		contact.fill_from=Vector2(.5,.5)
+		contact.fill_to=Vector2(1.,.5)
+		contact.gradient=Gradient.new()
+		contact.gradient.offsets=PackedFloat32Array([0.,.44,1.])
+		contact.gradient.colors=PackedColorArray([Color("1d27518a"),Color("1723415a"),Color("14193400")])
+	# Keep all shadows under the troops, even across neighbouring combat rows.
+	body.add_child(shadow)
+	shadow.z_as_relative=false
+	shadow.z_index=4
+	shadow.centered=false
+	shadow.material=ShaderMaterial.new()
+	shadow.material.shader=preload("res://fx/cast_shadow.gdshader")
+	if rig:
+		# A soft single silhouette avoids dark seams between overlapping skeletal pieces.
+		shadow.texture=pack.illustration
+		shadow.scale=Vector2.ONE*h/shadow.texture.get_height()
+		shadow_rest=-shadow.texture.get_size()*Vector2(.5,1.12 if s.type==2 else 1.)
+		shadow_joint=rig.root_bone if s.type==2 else rig.get_node("Skeleton2D/Spine")
+		shadow.material.set_shader_parameter("softness",2.)
+	else:
+		shadow.texture=art.texture
+		shadow.hframes=art.hframes
+		shadow.vframes=art.vframes
+		shadow.scale=art.scale
+		shadow.offset=-art.texture.get_size()*Vector2(.5,.98) if art.centered else art.offset
+		art.frame_changed.connect(func():shadow.frame=art.frame)
+		shadow.frame=art.frame
 
 func recycle():
 	hide()
@@ -114,7 +159,6 @@ func reuse(unit):
 	flinch=0.
 	last_hp=-1.
 	time=0.
-	walk_blend=0.
 	previous=[-1.,false]
 	for m in materials:
 		m.set_shader_parameter("fire",0.)
@@ -176,8 +220,8 @@ func combat_frame(dt,attack):
 	if last_hp>s.hp and flinch<=0. and s.action<=0.:flinch=Poses.HURT_TIME
 	if s.action>0.:
 		flinch=0.
-		if s.type==1:
-			if dashing:return Poses.sample(Poses.SPECIAL,Poses.END,attack)
+		if s.type in [0,1]:
+			if s.shield_bash or dashing:return Poses.sample(Poses.SPECIAL,Poses.END,attack)
 			return Poses.sample(Poses.ATTACK,Poses.HURT,attack)
 		if attack<.5:return Poses.sample(Poses.ATTACK,Poses.ATTACK+10,attack*2.)
 		return Poses.sample(Poses.ATTACK+10,Poses.HURT,attack*2.-1.)
@@ -189,6 +233,7 @@ func combat_frame(dt,attack):
 	if s.walk:
 		# Track actual distance traveled, including changes in movement speed.
 		var stride_length=72. if s.type==1 else 63.
+		if s.type==0:stride_length=Poses.GOAT_STRIDE*h/Poses.GOAT_HEIGHT
 		var cycle=fposmod(s.step/(stride_length*.057),1.)
 		return Poses.sample(Poses.WALK,Poses.ATTACK,cycle)
 	return Poses.sample(Poses.IDLE,Poses.WALK,fposmod(time+s.id*.22,2.4)/2.4)
@@ -212,6 +257,11 @@ func set_motion(clip:String,phase:float,dt:=0.):
 				var joint=wolf_joints[i]
 				joint.transform=joint.transform.interpolate_with(wolf_from[i],amount)
 
+	# Project torso weight shifts, including the wolf's airborne stride and the owl's hover.
+	var shift=shadow_joint.position-shadow_joint.rest.origin
+	shadow.offset=shadow_rest+shift*rig.scale/shadow.scale
+	if s.type==2:shadow.self_modulate.a=smoothstep(.14,.8,rig.entrance)*.68
+
 func update_rig(dt,attack):
 	body.scale=Vector2(s.dir,1.)
 	flinch=maxf(0.,flinch-dt)
@@ -234,12 +284,10 @@ func sync(dt,boosted):
 	z_index=100+int(s.y)*2
 	bar.z_index=1800+int(s.y*.2)
 	var attack=clampf(1.-s.action/(RULES.UNITS[s.type].wind*2.),0,1)
-	var lunge=sin(attack*PI)
-	walk_blend=move_toward(walk_blend,1. if s.walk else 0.,dt*9.)
-	var stride=sin(s.step)*walk_blend if s.type<4 else 0.
 	grow=move_toward(grow,1.20 if s.evo else (1.0+.06*minf(1.,s.credit) if s.type==3 else 1.),dt*.55)
+	art.material.set_shader_parameter("feet",Vector3(s.x,s.y,h*grow))
 	if rig:update_rig(dt,attack)
-	elif s.type==1 or s.type==3:
+	elif s.type in [0,1,3]:
 		# Foot placement, weight transfer and the weapon arc are already in the rig.
 		body.scale=Vector2(s.dir,1.)*grow
 		var pose=combat_frame(dt,attack)
@@ -248,11 +296,7 @@ func sync(dt,boosted):
 			art.frame=pose
 			last_pose=pose
 	else:
-		if s.type>=4:lunge=0.
-		body.scale=Vector2(s.dir*(1.+lunge*.06),1.+.022*sin(time*4+s.id)-lunge*.05)*grow
-		if s.type>=4:body.scale=Vector2(s.dir,1.)
-		body.position=Vector2(s.dir*lunge*(14 if s.type==0 else 6),-absf(stride)*6)
-		body.rotation=s.dir*(stride*.09+lunge*(.22 if s.type==0 else .07))
+		body.scale=Vector2(s.dir,1.)
 	if s.flash!=previous[0] or boosted!=previous[1]:
 		previous=[s.flash,boosted]
 		for m in materials:
@@ -267,9 +311,10 @@ func sync(dt,boosted):
 		last_credit=s.credit
 
 func _draw():
-	draw_set_transform(Vector2(0,0),0,Vector2(1,.21))
-	draw_circle(Vector2.ZERO,h*.43,Color(.06,.12,.29,.31))
-	draw_arc(Vector2.ZERO,h*.43,0,TAU,40,Color(marker,.85),4,true)
+	var width=h*(.71 if s.type==9 else .52)
+	draw_texture_rect(contact,Rect2(-width,-h*.116,width*2,h*.232),false,Color(1,1,1,.4 if s.type==2 else 1.))
+	draw_set_transform(Vector2.ZERO,0,Vector2(1,.21))
+	draw_arc(Vector2.ZERO,h*.43,0,TAU,40,Color(marker,.57),2.3,true)
 	draw_set_transform(Vector2.ZERO)
 func draw_bar():
 	var y=-h*grow-10
@@ -295,7 +340,7 @@ func fall():
 	if rig:
 		art.material.set_shader_parameter("flash",0.)
 		set_motion("fall",0.)
-	elif s.type==1 or s.type==3:
+	elif s.type in [0,1,3]:
 		art.material.set_shader_parameter("flash",0.)
 		art.frame=Poses.FALL
 
@@ -304,7 +349,7 @@ func fade(progress):
 		set_motion("fall",progress)
 		modulate.a=1.-smoothstep(.62,1.,progress)
 		return
-	if s.type==1 or s.type==3:
+	if s.type in [0,1,3]:
 		art.frame=Poses.sample(Poses.FALL,Poses.SPECIAL,progress)
 		modulate.a=1.-smoothstep(.64,1.,progress)
 		return

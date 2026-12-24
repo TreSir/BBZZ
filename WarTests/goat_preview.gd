@@ -21,6 +21,7 @@ func run():
 	game.ui.preview=0
 	game.ui.mouse=Vector2(30,410)
 	await shot("camp")
+	assert(game.ui.models[0].visible and game.ui.models[0].get_node("AnimationPlayer").is_playing())
 	assert(game.ui.portrait_texture(0)==game.ui.Characters.SETS[0].portrait)
 	game.reset(false)
 	game.countdown=0.

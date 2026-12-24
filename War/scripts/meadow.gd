@@ -6,14 +6,13 @@ const RULES=preload("res://scripts/battle.gd")
 const Shore=preload("res://scripts/lakeshore.gd")
 const SECTIONS=8
 const WIDTH=RULES.WORLD/SECTIONS
-const TOP=399
-const DEPTH=360
-const CELL=8
+const Contact=preload("res://scripts/grass_contact.gd")
+const TOP=Contact.TOP
+const DEPTH=Contact.DEPTH
 var shore=Shore.new()
 var grove=preload("res://scripts/shore_grove.gd").new()
 var rng=RandomNumberGenerator.new()
-var pressure=Image.create(int(RULES.WORLD/CELL),int(DEPTH/CELL),false,Image.FORMAT_R8)
-var stamp:ImageTexture
+var contact=Contact.new()
 var shader=ShaderMaterial.new()
 var points=PackedVector2Array()
 var roots=PackedVector2Array()
@@ -22,12 +21,13 @@ var values=PackedColorArray()
 func _ready():
 	add_child(shore)
 	rng.seed=4136
-	pressure.fill(Color.BLACK)
-	stamp=ImageTexture.create_from_image(pressure)
+	add_child(contact)
 	shader.shader=preload("res://fx/meadow.gdshader")
-	shader.set_shader_parameter("pressure",stamp)
+	shader.set_shader_parameter("pressure",contact.stamp)
 	for i in SECTIONS:
 		build_section(i*WIDTH)
+	# Use a second pass so the seeded positions of existing flowers stay unchanged.
+	build_fringe()
 	add_child(grove)
 	grove.build(shore)
 
@@ -52,7 +52,7 @@ func build_section(left:float):
 		var depth=float(row)/DEPTH
 		for col in 48:
 			var center=Vector2(left+(col+rng.randf())*WIDTH/48.,TOP+row+rng.randf()*4.)
-			var size=(7.+depth*5.+border*(9.+depth*10.))*rng.randf_range(.58,1.18)
+			var size=(9.+depth*6.+border*(7.+depth*9.))*rng.randf_range(.58,1.18)
 			size*=lerpf(.46,1.,smoothstep(0.,35.,row))
 			var hue=rng.randf()
 			for j in 3:
@@ -65,6 +65,26 @@ func build_section(left:float):
 				vertex(tip,p,Color(1,hue,.3))
 			if rng.randf()<.004+border*.047:
 				flower(center,size,hue)
+	finish_patch(0)
+
+# The front lip of a footprint overlaps the team disk and the bottom of the paws.
+# Static roots in world space keep blades from sliding with their soldier.
+func build_fringe():
+	# Sort each narrow strip with soldier feet so a nearby unit hides grass behind it.
+	for y in range(int(RULES.TOP),int(RULES.BOTTOM)+36,8):
+		for col in 42*SECTIONS:
+			var center=Vector2((col+rng.randf())*WIDTH/42.,y+rng.randf_range(-4.,4.))
+			var hue=rng.randf()
+			for j in 2:
+				var root=center+Vector2(j*3,0)
+				var h=rng.randf_range(10.,19.)
+				var w=Vector2(rng.randf_range(1.2,2.2),0)
+				vertex(root-w,root,Color(0,hue,.47))
+				vertex(root+w,root,Color(0,hue,.47))
+				vertex(root+Vector2((j-.5)*h*.68,-h),root,Color(1,hue,.47))
+		finish_patch(100+2*y)
+
+func finish_patch(layer:int):
 	var arrays=[]
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX]=points
@@ -74,6 +94,8 @@ func build_section(left:float):
 	patch.mesh=ArrayMesh.new()
 	patch.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	patch.material=shader
+	patch.light_mask=2
+	patch.z_index=layer
 	add_child(patch)
 	points.clear()
 	roots.clear()
@@ -94,24 +116,6 @@ func flower(root:Vector2,h:float,hue:float):
 		vertex(head+dir*.71+side,root,Color(1,hue,.7))
 
 func reset(level):
-	shader.set_shader_parameter("season_phase",float((level-1)%6)/5.)
-	pressure.fill(Color.BLACK)
-	stamp.update(pressure)
+	contact.reset()
 	shore.set_phase(float((level-1)%6)/5.)
 	grove.modulate=Color.WHITE.lerp(Color(1.06,.94,.91),float((level-1)%6)/5.)
-
-func trample(teams):
-	# Upload one small field per simulation update, independent of the camera.
-	pressure.fill(Color.BLACK)
-	for line in teams:
-		for s:RULES.Soldier in line:
-			if s.dead or s.type==2:continue
-			var x=s.x/CELL-.5
-			var y=(s.y-TOP)/CELL-.5
-			var radius=clampf(RULES.UNITS[s.type].size*.043,2.6,6.)
-			for j in range(maxi(0,floori(y-3)),mini(pressure.get_height(),ceili(y+4))):
-				for i in range(maxi(0,floori(x-radius)),mini(pressure.get_width(),ceili(x+radius+1))):
-					var f=1.-(i-x)*(i-x)/(radius*radius)-(j-y)*(j-y)*.16
-					if f>0. and f>pressure.get_pixel(i,j).r:
-						pressure.set_pixel(i,j,Color(f,0,0))
-	stamp.update(pressure)

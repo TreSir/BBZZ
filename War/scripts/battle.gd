@@ -54,6 +54,7 @@ class Soldier:
 	var retry_at=0
 	var stun=0.0
 	var strike=0
+	var shield_bash=false
 	var evo=0
 	var leap=true
 	var dir:int
@@ -457,6 +458,7 @@ func update_soldier(s:Soldier,dt:float):
 			return
 		if s.cd<=0:
 			s.target=weakref(victim) if victim else null
+			if s.type==0:s.shield_bash=victim!=null and s.strike%3==2
 			s.wind=data.wind
 			s.pending=true
 			s.action=data.wind*2.

@@ -26,9 +26,9 @@ func run():
 		for tex in required:
 			check(tex and tex.resource_path.begins_with(dir) and tex.get_size().x>0,dir+" 图片缺失或跨角色引用")
 		check(ui.textures["skill_%d"%id]==item.skill,dir+" 技能图标")
-		if id in [1,3] and item.battle:
+		if id in [0,1,3] and item.battle:
 			check(Vector2i(item.battle.get_size())==Poses.CELL*Vector2i(Poses.COLS,Poses.ROWS),dir+" 动作帧尺寸")
-		if id in [1,2,3,10]:
+		if id in [0,1,2,3,10]:
 			check(item.model and item.model.resource_path.begins_with(dir),dir+" 动画场景")
 			if not item.model:continue
 			var actor=item.model.instantiate()

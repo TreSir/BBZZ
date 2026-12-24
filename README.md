@@ -26,7 +26,7 @@ godot --path War
 - [玩法说明](War/玩法说明.md)涵盖操作、阵容、存档和关卡规则。
 - [核心玩法策划案](暴兵战争-核心玩法策划案-v0.3.md)和[美术资源说明](美术资源与生图提示词-v0.3.md)记录设计与素材。
 - [试玩检查](WarTests/试玩检查.md)列出战斗规则、输入和性能测试。先完成首次导入，再从仓库根目录运行测试。
-- [音效来源](War/audio/来源.md)记录音效出处和剪辑范围。界面统一使用一个点击音 `click.wav`（取自 Softline UI Sounds FREE），其余为 CC0 实录。游戏已包含处理后的音频；实录音效需要重新剪辑时，可安装 NumPy、SciPy 和 SoundFile 后运行 `python WarTests/prepare_recordings.py`。
+- [音乐与音效来源](War/audio/来源.md)列出了三首场景循环配乐、25 个 Sound 生成的音效文件和 19 个 CC0 实录片段。重新剪辑实录片段可安装 NumPy、SciPy 和 SoundFile 后运行 `python WarTests/prepare_recordings.py`。
 
 ```sh
 godot --headless --path War --script ../WarTests/rules.gd

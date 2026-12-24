@@ -39,6 +39,7 @@ func test():
 		var land=game.land
 		expect(land.spring==spring and land.valley.visible==spring and land.snow_ground.visible!=spring,"season")
 		expect(land.tracks.count==0 and land.flakes[0].emitting!=spring,"reset")
+		if spring:expect(land.meadow.contact.strides.is_empty(),"grass reset")
 		if level==13:break
 		var b=game.b
 		b.rng.seed=321
@@ -65,6 +66,18 @@ func test():
 		game.set_scroll(1040.)
 		game.render_units(.2)
 		if level==9:
+			var contact=land.meadow.contact
+			expect(not contact.strides.is_empty(),"grass footprints")
+			var previous=contact.now
+			game.check=false
+			game.set_battle_paused(true)
+			game._process(.1)
+			expect(contact.now==previous,"grass pause")
+			game.set_battle_paused(false)
+			game.handle("speed")
+			game._process(.1)
+			expect(is_equal_approx(contact.now-previous,.2),"grass accelerated")
+			game.check=true
 			await shot("spring-mill")
 			continue
 		if level!=12:await shot(key+"-battle")

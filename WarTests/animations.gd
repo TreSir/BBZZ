@@ -19,7 +19,7 @@ func test():
 	game.set_process_input(false)
 	game.menu("prepare")
 	var ui=game.ui
-	for id in [3,1]:
+	for id in [3,1,0]:
 		ui.mouse=Vector2(166+164*id,240)
 		ui.queue_redraw()
 		await process_frame
@@ -28,10 +28,11 @@ func test():
 		var before=player.current_animation_position
 		await create_timer(.13).timeout
 		expect(ui.displayed==id and player.current_animation=="idle" and player.current_animation_position!=before,"live idle")
-		expect(not ui.models[4-id].visible and not ui.models[4-id].can_process(),"inactive rig")
+		for other in ui.models:
+			if other!=id:expect(not ui.models[other].visible and not ui.models[other].can_process(),"inactive rig")
 		var idle=player.get_animation("idle")
 		expect(idle.loop_mode==Animation.LOOP_LINEAR,"idle loop")
-		for clip in Poses.CLIPS+["dash" if id==1 else "evolve"]:expect(player.has_animation(clip),clip)
+		for clip in Poses.CLIPS+[{0:"bash",1:"dash",3:"evolve"}[id]]:expect(player.has_animation(clip),clip)
 	for id in [2,10]:
 		ui.library.scroll_to(0 if id==2 else ui.library.limit())
 		ui.mouse=Vector2(495,245) if id==2 else Vector2(165,460)
@@ -49,7 +50,7 @@ func test():
 	await process_frame
 	await RenderingServer.frame_post_draw
 	expect(ui.displayed==-1,"hide showcase during battle")
-	for id in [1,3]:
+	for id in [0,1,3]:
 		for team in 2:
 			check_actor(id,team)
 	for id in [2,10]:
@@ -76,6 +77,7 @@ func check_actor(id,team):
 	s.walk=true
 	s.step=1.6
 	actor.sync(.04,false)
+	expect(actor.shadow.frame==actor.art.frame and actor.shadow.z_index<actor.z_index,"moving shadow")
 	expect(actor.art.frame>=Poses.WALK and actor.art.frame<Poses.ATTACK,"move")
 	s.walk=false
 	s.hp-=8
@@ -85,7 +87,8 @@ func check_actor(id,team):
 	s.action=Rules.UNITS[id].wind
 	actor.sync(.04,false)
 	expect(actor.art.frame==Poses.ATTACK+(10 if id==3 else 15),"hit marker")
-	if id==1:game.on_event("dash",s,null,0)
+	if id==0:s.shield_bash=true
+	elif id==1:game.on_event("dash",s,null,0)
 	else:
 		s.action=0.
 		s.evo=1
@@ -93,6 +96,7 @@ func check_actor(id,team):
 	expect(actor.art.frame>=Poses.SPECIAL,"special")
 	actor.fall()
 	actor.fade(.75)
+	expect(actor.shadow.frame==actor.art.frame,"falling shadow")
 	expect(actor.art.frame>=Poses.FALL and actor.art.frame<Poses.SPECIAL and actor.modulate.a>0,"fall")
 	actor.recycle()
 	s.evo=0
@@ -140,7 +144,9 @@ func check_rig(id,team):
 	s.age=0.
 	game.spawn(s)
 	expect(game.sprites[s.id]==actor and not actor.falling and actor.modulate.a==1.,"reused")
-	if id==2:expect(not rig.get_node("Skeleton2D").visible,"replay entrance")
+	if id==2:
+		expect(not rig.get_node("Skeleton2D").visible,"replay entrance")
+		expect(actor.shadow.self_modulate.a==0.,"no stale shadow before assembly")
 
 
 func check_stride(actor):

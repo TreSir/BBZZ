@@ -11,16 +11,22 @@ func run():
 	viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	root.add_child(viewport)
 	var args=OS.get_cmdline_user_args()
-	for actor in ["Fox","Yeti"]:
-		if ("Fox" in args or "Yeti" in args) and actor not in args:continue
-		var folder="res://art/characters/01_狐面剑士/动画/" if actor=="Fox" else "res://art/characters/03_小雪怪/动画/"
+	var rigs={
+		"Goat":["00_山羊盾卫",Poses.GOAT_ORIGIN,Poses.GOAT_SCALE,"bash"],
+		"Fox":["01_狐面剑士",Poses.FOX_ORIGIN,Poses.FOX_SCALE,"dash"],
+		"Yeti":["03_小雪怪",Poses.YETI_ORIGIN,Poses.YETI_SCALE,"evolve"]
+	}
+	for actor in rigs:
+		if Array(args).any(func(arg):return rigs.has(arg)) and actor not in args:continue
+		var data=rigs[actor]
+		var folder="res://art/characters/"+data[0]+"/动画/"
 		var source=load(folder+actor+".tscn").instantiate()
 		viewport.add_child(source)
-		source.position=Poses.FOX_ORIGIN if actor=="Fox" else Poses.YETI_ORIGIN
-		source.scale=Vector2.ONE*(Poses.FOX_SCALE if actor=="Fox" else Poses.YETI_SCALE)
+		source.position=data[1]
+		source.scale=Vector2.ONE*data[2]
 		var player=source.get_node("AnimationPlayer")
 		var sheet=Image.create(Poses.CELL.x*Poses.COLS,Poses.CELL.y*Poses.ROWS,false,Image.FORMAT_RGBA8)
-		var clips=Poses.CLIPS+["dash" if actor=="Fox" else "evolve"]
+		var clips=Poses.CLIPS+[data[3]]
 		var valid=true
 		for i in clips.size():
 			var clip=clips[i]

@@ -38,7 +38,7 @@ func test():
 		mix.play(key)
 		expect(mix.next_allowed.has(key),"play "+key)
 	mix.stop_all()
-	expect(count==39,"clip count")
+	expect(count==44,"clip count")
 	game.reset()
 	game.handle("pause")
 	expect(mix.frozen,"pause")
@@ -48,6 +48,15 @@ func test():
 	game.handle("pause")
 	game.handle("music_mute")
 	expect(game.music.playing and not AudioServer.is_bus_mute(bus),"music opt in")
+	expect(game.music.stream==game.music.SNOW,"snow score")
+	game.menu("prepare")
+	expect(game.music.stream==game.music.HOME,"home score")
+	game.tower.level=7
+	game.reset(false)
+	expect(game.music.stream==game.music.GRASS,"grass score")
+	await create_timer(1.).timeout
+	expect(not game.music.outgoing.playing,"fade completes")
+	game.tower.level=1
 	game.handle("music_mute")
 	game.load_audio()
 	expect(game.music_mute and not game.music.playing,"music opt out")
@@ -125,4 +134,3 @@ func test():
 		expect(mix.next_allowed.has("defeat" if result==1 else "draw"),"result")
 	print("Recordings ",count," errors ",errors)
 	quit(errors)
-

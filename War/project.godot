@@ -36,6 +36,15 @@ battle_clock={
 "value": 0.0
 }
 
+battle_pan={
+"type": "float",
+"value": 0.0
+}
+meadow_phase={
+"type": "float",
+"value": -1.0
+}
+
 [testing]
 
 free_select=true

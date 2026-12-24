@@ -7,21 +7,21 @@ enum { FIELD, CUE, UI }
 const BANK={
 	"click":[-9,55,UI],
 	"tick":[-12,250,CUE], "start":[-6,350,CUE], "pay":[-6,500,CUE],
-	"rally":[-4,600,CUE], "evolve":[-9,1350,CUE],
+	"rally":[-7,600,CUE], "evolve":[-9,1350,CUE],
 	"warning":[-9,4200,CUE], "break":[-10,700,CUE],
-	"victory":[-5,800,CUE], "defeat":[-6,800,CUE], "draw":[-7,800,CUE],
-	"step":[-21,265,FIELD], "fall":[-19,335,FIELD],
-	"shield":[-13,176,FIELD], "block":[-15,235,FIELD], "blade":[-14,137,FIELD],
-	"dash":[-12,280,FIELD], "bolt":[-14,215,FIELD], "spark":[-16,210,FIELD],
-	"chain":[-15,375,FIELD], "slam":[-11,330,FIELD], "paw":[-17,155,FIELD],
+	"victory":[-8,800,CUE], "defeat":[-9,800,CUE], "draw":[-7,800,CUE],
+	"grass":[-17,250,FIELD], "step":[-19,250,FIELD], "fall":[-19,335,FIELD],
+	"bash":[-8,295,FIELD], "bite":[-13,225,FIELD], "shield":[-13,176,FIELD], "block":[-15,235,FIELD], "blade":[-16,137,FIELD],
+	"dash":[-12,280,FIELD], "bolt":[-18,285,FIELD], "spark":[-16,210,FIELD],
+	"chain":[-17,375,FIELD], "slam":[-11,330,FIELD], "paw":[-17,155,FIELD],
 	"thrust":[-14,195,FIELD], "arrow":[-13,180,FIELD], "pierce":[-16,180,FIELD],
 	"blink":[-12,380,FIELD], "knife":[-14,180,FIELD], "seed":[-16,255,FIELD],
-	"splash":[-16,250,FIELD], "heal":[-14,750,FIELD], "tusk":[-12,275,FIELD],
-	"stomp":[-10,560,FIELD], "cannon":[-11,340,FIELD], "burst":[-12,325,FIELD],
+	"splash":[-16,250,FIELD], "heal":[-16,750,FIELD], "tusk":[-12,275,FIELD],
+	"stomp":[-12,560,FIELD], "cannon":[-11,340,FIELD], "burst":[-12,325,FIELD],
 	"siege":[-13,340,FIELD],
 }
-const VARIANTS={"step":3,"blade":2,"paw":2}
-const HIT=["shield","blade","spark","slam","paw","thrust","pierce","knife","splash","tusk","paw"]
+const VARIANTS={"grass":3,"step":3,"blade":2,"paw":2}
+const HIT=["shield","blade","spark","slam","paw","thrust","pierce","knife","splash","tusk","bite"]
 const BATTLE=preload("res://scripts/battle.gd")
 var pools=[[],[],[]]
 var clips={}
@@ -91,7 +91,7 @@ func play(key:String, gain:=0.0):
 		gate="enemy_"+key
 	if now<next_allowed.get(gate,0):return
 	# Limit ordinary hits in crowded fights, even at 2x speed.
-	var ordinary=group==FIELD and key not in ["stomp","slam","heal","cannon","blink","chain","siege","burst"]
+	var ordinary=group==FIELD and key not in ["bash","stomp","slam","heal","cannon","blink","chain","siege","burst"]
 	if ordinary and now<next_field:return
 	for player in pools[group]:
 		if player.playing or player.stream_paused:continue
@@ -111,15 +111,16 @@ func at(key:String,x:float,camera:float,gain:=0.0):
 	if distance>BATTLE.VIEW*.5+280.:return
 	play(key,gain-clampf((distance-500.)/45.,0.,13.))
 
-func march(actors:Array,camera:float):
+func march(actors:Array,camera:float,spring:bool):
 	if not enabled or frozen:return
 	var now=Time.get_ticks_msec()
 	if now<next_step:return
 	next_step=now+120
 	for actor in actors:
-		if actor.s.walk and actor.visible and absf(actor.s.x-camera-BATTLE.VIEW*.5)<790.:
-			at("step",actor.s.x,camera)
-			next_step=now+[380,435,360][sequence.get("step",0)]
+		if actor.s.type!=2 and actor.s.walk and actor.visible and absf(actor.s.x-camera-BATTLE.VIEW*.5)<790.:
+			var key="grass" if spring else "step"
+			at(key,actor.s.x,camera)
+			next_step=now+[380,435,360][sequence.get(key,0)]
 			return
 
 func battle_event(kind,s,other,camera:float):
@@ -133,7 +134,7 @@ func battle_event(kind,s,other,camera:float):
 			else:play("evolve")
 		"hit":
 			if s.type==9 and s.strike%3==0:return # stomp has its own event
-			var key=HIT[s.type]
+			var key="bash" if s.type==0 and s.shield_bash else HIT[s.type]
 			if s.ranged and other.type==0:key="block"
 			at(key,other.x,camera)
 		"cannon":at("cannon",BATTLE.GATE if s.team else BATTLE.WORLD-BATTLE.GATE,camera)

@@ -65,6 +65,7 @@ func _initialize():
 	b.advance()
 	expect(b.won==1 and b.elapsed==600.,"time limit")
 	check_wolf()
+	check_shield_bash()
 	print("Rules: ",errors," errors")
 	quit(errors)
 
@@ -100,3 +101,28 @@ func check_wolf():
 	wolf.target=weakref(near)
 	b.impact(wolf)
 	expect(wolf.hp==wolf.cap,"heal cap")
+
+
+func check_shield_bash():
+	var b=Rules.new()
+	b.configure(2,[0])
+	b.start()
+	b.press(0)
+	b.release()
+	b.gold[1]=0
+	var guard=b.team[0][0]
+	var foe=b.team[1][0]
+	guard.x=1500.
+	foe.x=1570.
+	foe.y=guard.y
+	foe.cd=30.
+	var previous=0
+	for tick in 165:
+		b.advance()
+		if guard.pending:expect(guard.shield_bash==(guard.strike==2),"heavy wind-up before third hit")
+		if guard.strike!=previous:
+			previous=guard.strike
+			expect(guard.shield_bash==(previous==3),"heavy strike only on third contact")
+			expect((foe.stun>0.)==guard.shield_bash,"bash and stun agree")
+			if previous==4:break
+	expect(previous==4,"shield attack returns to normal")

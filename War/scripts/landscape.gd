@@ -63,6 +63,7 @@ func _ready():
 	road.add_child(snow_ground)
 	for i in 3:
 		var floor_piece=picture(snow_ground,ROAD,i*1260,377,1261,396)
+		floor_piece.light_mask=2
 		floor_piece.flip_h=i%2==1
 		floor_piece.material=ShaderMaterial.new()
 		floor_piece.material.shader=preload("res://fx/bank.gdshader")
@@ -159,6 +160,7 @@ func set_weather(active):
 
 func reset_field(level=1):
 	spring=Tower.spring(level)
+	RenderingServer.global_shader_parameter_set("meadow_phase",float((level-1)%6)/5. if spring else -1.)
 	for item in [far_layer,forest,bridge,snow_ground,edge,tracks]:
 		item.visible=not spring
 	valley.visible=spring
@@ -187,6 +189,7 @@ func reset_field(level=1):
 
 func pan(x:float):
 	offset=x
+	RenderingServer.global_shader_parameter_set("battle_pan",x)
 	far_layer.position.x=-x*.086
 	forest.position.x=-x*.129
 	bridge.position.x=-x*.182
@@ -196,6 +199,19 @@ func pan(x:float):
 		valley.material.set_shader_parameter("pan",x)
 		meadow.grove.pan(x)
 	edge.position.x=-x*1.16
+
+func grass_event(kind,s,clock):
+	if not spring or not s:return
+	if kind=="fall":meadow.contact.strides.erase(s.id)
+	if s.type==2:return
+	var point=Vector2(s.x,s.y)
+	match kind:
+		"stomp":meadow.contact.impact(point,119.,clock)
+		"hit":
+			if s.type==0 and s.shield_bash:meadow.contact.impact(point+Vector2(s.dir*49,0),64.,clock)
+			elif s.type==3:meadow.contact.impact(point+Vector2(s.dir*54,0),95. if s.evo else 70.,clock)
+		"dash","blink":meadow.contact.impact(point,47.,clock)
+		"fall":meadow.contact.impact(point,clampf(Rules.UNITS[s.type].size*.59,32.,78.),clock)
 
 func interact(b,clock):
 	now=clock
@@ -209,7 +225,7 @@ func interact(b,clock):
 			towers[t].material.set_shader_parameter("hit",sparkle[t])
 		towers[t].material.set_shader_parameter("discharge",maxf(0.,b.defense[t]-.89)*3.)
 	if spring:
-		if b.ticks%2==0:meadow.trample(b.team)
+		meadow.contact.advance(b,clock)
 		return
 	tracks.advance(b,clock)
 	if b.ticks%2:return

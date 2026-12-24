@@ -25,6 +25,7 @@ var b
 const PAN=Battle.WORLD-Battle.VIEW
 var field=Node2D.new()
 var fx=Node2D.new()
+var spell_lights=preload("res://scripts/spell_lights.gd").new()
 var ui=UI.new()
 var sprites={}
 var effects=[]
@@ -38,7 +39,7 @@ var mute=false:
 var volume=100
 var music_volume=45
 var music_mute=true
-var music=AudioStreamPlayer.new()
+var music=preload("res://scripts/soundtrack.gd").new()
 const SLIDERS=["volume","music_volume"]
 var settings_open=false
 var was_paused=false
@@ -70,22 +71,20 @@ func _ready():
 	add_child(field)
 	add_child(fx)
 	fx.z_index=2000
+	fx.add_child(spell_lights)
 	fx.draw.connect(paint_fx)
 	ui.game=self
 	add_child(ui)
 	ui.z_index=3000
 	add_child(sfx)
-	music.stream=preload("res://audio/snow_pass.ogg")
-	music.stream.loop=true
-	music.bus=&"Music"
 	add_child(music)
 	if "--scratch" in OS.get_cmdline_user_args():
 		tower.save_path="user://smoke_snow.cfg"
 		audio_path="user://smoke_audio.cfg"
-	load_audio()
 	tower.restore()
 	reset(false)
 	menu("title")
+	load_audio()
 
 func menu(next):
 	if settings_open:toggle_settings()
@@ -100,6 +99,7 @@ func menu(next):
 		fallen.clear()
 		effects.clear()
 	screen=next
+	select_music()
 	ui.presets_open=false
 	ui.library.cancel()
 	if next=="prepare":
@@ -203,6 +203,14 @@ func route(cmd:String):
 	sound("click")
 	ui.queue_redraw()
 
+func select_music():
+	if music_mute or perf_mode:
+		music.stop()
+	elif screen=="battle":
+		music.select(music.GRASS if Tower.spring(tower.level) else music.SNOW)
+	else:
+		music.select(music.HOME)
+
 func apply_audio():
 	var effects_bus=AudioServer.get_bus_index(&"Effects")
 	var music_bus=AudioServer.get_bus_index(&"Music")
@@ -210,8 +218,7 @@ func apply_audio():
 	AudioServer.set_bus_mute(effects_bus,mute)
 	AudioServer.set_bus_volume_db(music_bus,linear_to_db(music_volume*.01))
 	AudioServer.set_bus_mute(music_bus,music_mute)
-	if music_mute:music.stop()
-	elif not perf_mode and not music.playing:music.play()
+	select_music()
 	if mute:stop_sounds()
 	ui.queue_redraw()
 
@@ -556,6 +563,7 @@ func _dispatch_input(e):
 
 func on_event(kind,s,other,value):
 	sfx.battle_event(kind,s,other,cam_display)
+	land.grass_event(kind,s,seconds)
 	match kind:
 		"spawn":spawn(s)
 		"fall":
@@ -573,6 +581,7 @@ func on_event(kind,s,other,value):
 				toast_limit=seconds+4.
 		"hit":
 			add_fx("strike",other,s,.27,value)
+			if s.type==0 and s.shield_bash:add_fx("bash",s,other,.29)
 			if s.type==3:add_fx("slam",other,s,.48,s.evo)
 		"rend":add_fx("rend",other,s,.26)
 		"bolt","arrow","seed":
@@ -609,6 +618,7 @@ func fx_push(kind,p,target,duration,value,dir):
 	effects.append(e)
 
 func paint_fx():
+	spell_lights.begin()
 	for e in effects:
 		var k=e[0]
 		if e[1].x<scroll-420. or e[1].x>scroll+2020.:continue
@@ -630,6 +640,7 @@ func paint_fx():
 					fx.draw_colored_polygon([tip+line*7,tip-line*4+line.orthogonal()*4,tip-line*4-line.orthogonal()*4],Color("1a294e"))
 				else:
 					var c=Color("50f997") if k=="seed" else (Color("36caff") if v else Color("ff4b38"))
+					spell_lights.cast(tip,c,.62 if k=="cannon" else .28)
 					var r=11. if k=="cannon" else 5.
 					fx.draw_line(tip-line*40,tip,Color(c,.65),r,true)
 					fx.draw_circle(tip,r*1.8,Color(c,.38))
@@ -647,9 +658,11 @@ func paint_fx():
 				var q=Vector2(end.x,end.y-51)
 				var from=p+Vector2(0,-51) if k=="chain" else p+Vector2(d*Actor.OWL.GEM.x,Actor.OWL.GEM.y)*(Battle.UNITS[2].size/Actor.OWL.HEIGHT)
 				if k=="chain":
+					spell_lights.cast(q,Color("c478ff"),a*.54)
 					fx.draw_line(from,q,Color("cd8bff",a),5,true)
 				else:
 					var tip=from.lerp(q,u)-Vector2(0,75*sin(PI*u))
+					spell_lights.cast(tip,Color("d058ff"),.66)
 					var tail=Vector2(from.x-q.x,from.y-q.y+75.*PI*cos(u*PI)).normalized()
 					fx.draw_line(tip,tip+tail*36.,Color("8855e7"),6,true)
 					fx.draw_line(tip,tip+tail*25.,Color("e694ff"),2,true)
@@ -657,6 +670,15 @@ func paint_fx():
 					Actor.OWL.spark(fx,tip,17.,Actor.OWL.PINK)
 					Actor.OWL.spark(fx,tip,12.,Color.WHITE)
 					Actor.OWL.spark(fx,tip+tail*26.,5.,Actor.OWL.STAR)
+			"bash":
+				var center=p+Vector2(d*31,-38)
+				var angle=0. if d>0 else PI
+				var radius=29.+32.*(1.-a*a)
+				fx.draw_arc(center,radius,angle-1.08,angle+1.08,22,Color("13bdb7",a*.85),10.*a,true)
+				fx.draw_arc(center,radius+2.,angle-.97,angle+.97,22,Color("fff6be",a),4.*a,true)
+				for j in 5:
+					var ray=Vector2.from_angle(angle+(j-2)*.46)
+					fx.draw_line(center+ray*radius,center+ray*(radius+15.*a),Color("ffcd61",a),3.*a,true)
 			"rend":
 				for j in 3:
 					var c=p+Vector2((j-1)*12,-48)
@@ -676,6 +698,7 @@ func paint_fx():
 						fx.draw_colored_polygon([q-Vector2(10,0),q+Vector2(10,0),apex],Color(col,a))
 						fx.draw_line(q,apex,Color(Color.WHITE,a),2)
 			"evolve","boost":
+				if k=="evolve":spell_lights.cast(p-Vector2(0,52),col,a*.68)
 				fx.draw_arc(p-Vector2(0,52),18+86*u,0,TAU,54,Color("ffca49" if k=="boost" else col,a),3*a,true)
 			"strike","siege","guard","dust":
 				if k=="siege":p.x=Battle.WORLD-Battle.GATE if d>0 else Battle.GATE
@@ -684,6 +707,8 @@ func paint_fx():
 					var r=Vector2.from_angle(j*.898)
 					fx.draw_line(p+r*(5+24*u),p+r*(15+32*u),Color("ffdc6a" if k!="dust" else "ffffff",a),4*a,true)
 				if v>=56 and k!="siege":ui.number(fx,p+Vector2(-22,-36-32*u),str(v),a)
+	spell_lights.finish()
+
 func tick():
 	if result:return
 	seconds+=Battle.STEP
@@ -720,11 +745,17 @@ func render_units(dt):
 		var visible_now=o.s.x>=scroll-164 and o.s.x<scroll+1764
 		if o.visible!=visible_now:o.visible=visible_now
 		if visible_now:o.sync(dt,o.s.buff>0)
-	if not result:sfx.march(all_actors,cam_display)
+	if not result:sfx.march(all_actors,cam_display,land.spring)
 	ui.queue_redraw()
 
 func _process(delta):
 	if check:return
+	var duck=not mute and Time.get_ticks_msec()<sfx.duck_until
+	if result:music.target=-20. if not mute else -6.
+	elif pause or settings_open:music.target=-8.
+	elif duck:music.target=-5.
+	elif screen=="battle":music.target=-2.
+	else:music.target=0.
 	fps_clock+=delta
 	frames+=1
 	if fps_clock>=.5:
