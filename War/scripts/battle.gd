@@ -25,10 +25,35 @@ const GATE=226.
 const BASE=3400
 const PERIOD=30.
 const FOOD=60
-const TRAIN=.5
+const TRAIN=.05
+const HOLD_DELAY=.16
+const ENEMY_TRAIN=.5
 const MAX_INCOME=2400
 const TIME_LIMIT=600.
-const SHOUT_CD=45.
+const LEGION_SKILLS=preload("res://scripts/legion_skills.gd").DATA
+const SHOUT_CD=LEGION_SKILLS.rally.cooldown
+var legion_skill="rally"
+
+func activate_legion_skill():
+	if not wave or won>=0 or shout[0]>.00001:return false
+	if legion_skill=="rally":return rally(0)
+	var data=LEGION_SKILLS[legion_skill]
+	var affected=false
+	for s:Soldier in team[0]:
+		if s.dead:continue
+		match legion_skill:
+			"ward":
+				s.barrier_max=s.cap*data.ratio
+				s.barrier=s.barrier_max
+				s.barrier_time=data.duration
+			"renew":
+				if s.hp>=s.cap:continue
+				s.hp=minf(s.cap,s.hp+s.cap*data.ratio)
+				s.renew_time=data.visual_time
+		affected=true
+	if affected:shout[0]=data.cooldown
+	return affected
+
 const STEP=1./30.
 const FOOT_X=46.
 const FOOT_Y=24.
@@ -66,6 +91,11 @@ class Soldier:
 	var assists={}
 	var credit=0
 	var buff=0.
+	var barrier=0.
+	var barrier_max=0.
+	var barrier_time=0.
+	var barrier_flash=0.
+	var renew_time=0.
 	var focus
 	var scan=0.
 	var prayer=0.
@@ -86,6 +116,7 @@ var left=[FOOD,FOOD]
 var selected=[-1,0]
 var pressed=false
 var cooldown=[0.,0.]
+var repeat_span=TRAIN
 var bought=[0,0]
 const SLOTS=Tower.SLOTS
 static func blank_roster():
@@ -126,9 +157,12 @@ func index_allies(t:int):
 func allies_at(x):
 	return nearby[floori(x/STRIP)+1]
 
-func configure(floor_id:int,roster:Array):
+func configure(floor_id:int,roster:Array,skill:String=""):
 	level=floor_id
-	route=Tower.stage(level).plan
+	var stage=Tower.stage(level)
+	route=stage.plan
+	legion_skill=skill if LEGION_SKILLS.has(skill) else "rally"
+	shout[0]=LEGION_SKILLS[legion_skill].initial
 	allowed=roster.duplicate()
 	gold[1]=Tower.funds(level)
 	income[1]=mini(MAX_INCOME,Tower.funds(level))
@@ -146,6 +180,9 @@ func press(k):
 	# An explicit tap is a new order. TRAIN only spaces repeats during a hold.
 	cooldown[0]=0.
 	recruit(0)
+	if cooldown[0]>0.:
+		repeat_span=HOLD_DELAY
+		cooldown[0]=HOLD_DELAY
 
 func release():
 	pressed=false
@@ -182,7 +219,10 @@ func recruit(t):
 	gold[t]-=data.cost
 	left[t]-=data.food
 	income[t]=mini(MAX_INCOME,income[t]+data.gain)
-	cooldown[t]=TRAIN
+	if t==0:
+		repeat_span=TRAIN
+		cooldown[t]+=TRAIN
+	else:cooldown[t]=ENEMY_TRAIN
 	history[t][k]+=1
 	var s=Soldier.new()
 	s.type=k
@@ -207,15 +247,21 @@ func rally(t):
 	if not wave or shout[t]>.00001 or won>=0 or team[t].is_empty():return false
 	shout[t]=SHOUT_CD
 	for s:Soldier in team[t]:
-		s.buff=5.
+		s.buff=LEGION_SKILLS.rally.duration
 		s.cd*=.5
 		event.emit("boost",s,null,0)
 	return true
 
 func hurt(s,amount,source,ranged=false):
-	if s.dead:return
+	if s.dead:return 0.
 	if ranged and s.type==0:amount*=.60
 	if s.buff>0:amount*=.75
+	if s.barrier>0:
+		var absorbed=minf(s.barrier,amount)
+		s.barrier-=absorbed
+		s.barrier_flash=.22
+		amount-=absorbed
+		if amount<=0.:return 0.
 	if source and source.type==3 and not source.evo:
 		s.assists[source.id]=weakref(source)
 	s.hp-=amount
@@ -228,6 +274,7 @@ func hurt(s,amount,source,ranged=false):
 			var a=ref.get_ref()
 			if a and not a.dead:a.credit+=1
 		event.emit("fall",s,source,0)
+	return amount
 
 func impact(s:Soldier):
 	var target=s.target.get_ref() if s.target else null
@@ -283,11 +330,11 @@ func impact(s:Soldier):
 	if s.type==10 and target.hp<=target.cap*.4:
 		power*=1.6
 		event.emit("rend",s,target,0)
-	hurt(target,power,s)
+	var dealt=hurt(target,power,s)
 	if s.type==10 and target.dead:
 		s.hp=minf(s.cap,s.hp+s.cap*.2)
 		event.emit("heal",s,s,s.cap*.2)
-	event.emit("hit",s,target,roundi(power))
+	event.emit("hit",s,target,roundi(dealt))
 
 func heal(s:Soldier):
 	var patient:Soldier
@@ -406,6 +453,13 @@ func update_soldier(s:Soldier,dt:float):
 	s.flash=maxf(0,s.flash-dt)
 	s.stun=maxf(0,s.stun-dt)
 	s.buff=maxf(0,s.buff-dt)
+	if s.barrier_time>0.:
+		s.barrier_time=maxf(0.,s.barrier_time-dt)
+		if s.barrier_time<.00001:
+			s.barrier_time=0.
+			s.barrier=0.
+	if s.barrier_flash>0.:s.barrier_flash=maxf(0.,s.barrier_flash-dt)
+	if s.renew_time>0.:s.renew_time=maxf(0.,s.renew_time-dt)
 	s.age+=dt
 	if s.type==3 and s.evo==0 and s.age>=11.999999 and s.credit>=2:
 		s.evo=1
@@ -481,11 +535,16 @@ func advance():
 	ai_timer-=dt
 	for t in 2:
 		shout[t]=maxf(0.,shout[t]-dt)
-		cooldown[t]=maxf(0.,cooldown[t]-dt)
+		# Carry the fractional interval across simulation ticks while holding.
+		# Never bank missed orders when unaffordable or after releasing.
+		if t==0 and pressed and cooldown[t]>0.:
+			cooldown[t]-=dt
+		else:cooldown[t]=maxf(0.,cooldown[t]-dt)
 		if t==1 and cooldown[t]<=.00001 and ai_timer<=0:
 			think()
 			ai_timer=.4
 		recruit(t)
+		cooldown[t]=maxf(0.,cooldown[t])
 		defense[t]-=dt
 		if defense[t]<=0:
 			var near=CRYSTAL_RANGE
@@ -519,14 +578,14 @@ func advance():
 		if shot[3]<=0:
 			var target=shot[1]
 			if not target.dead:
-				hurt(target,shot[2],shot[0],true)
-				event.emit("hit",shot[0],target,roundi(shot[2]))
+				var dealt=hurt(target,shot[2],shot[0],true)
+				event.emit("hit",shot[0],target,roundi(dealt))
 				if shot[4]:
 					var extra=2
 					for u:Soldier in team[target.team]:
 						if u!=target and not u.dead and absf(u.x-target.x)<160 and absf(u.y-target.y)<104:
 							hurt(u,shot[2]*.72*UNITS[2].power[UNITS[u.type].armor]/UNITS[2].power[UNITS[target.type].armor],shot[0],true)
-							event.emit("chain",target,u,0)
+							event.emit("chain",target,u,3-extra)
 							extra-=1
 							if extra==0:break
 			bolts.remove_at(i)

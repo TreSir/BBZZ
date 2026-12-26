@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Regions=preload("res://scripts/regions.gd")
 const SAVE_FILE="user://snow_pass_v3.cfg"
 const UNIT_COUNT=11
 const SLOTS=10
@@ -15,7 +16,8 @@ const STAGES=[
 const SPRING_TITLES=["新芽哨站","花篱隘道","溪畔石桥","风车庄园","铃兰牧场","春晖王城"]
 
 static func spring(level:int)->bool:
-	return chapter(level)%2==1
+	var route=Regions.region(chapter(level))
+	return Regions.terrain(route,Regions.area_for(route,(level-1)%STAGES.size())).spring
 
 static func stage(level:int):
 	var i=(level-1)%STAGES.size()
@@ -36,7 +38,21 @@ var free_select:bool=ProjectSettings.get_setting("testing/free_select",false)
 var level=1
 var roster=DEFAULT.duplicate()
 var saves=[[],[],[]]
-var slot=-1
+var active_preset=0
+var drafts={}
+const Legion=preload("res://scripts/legion_skills.gd")
+var saved_skills=["rally","rally","rally"]
+var active_skill="rally"
+var legacy_skills={}
+
+func equipped(i=active_preset):
+	if i!=active_preset:
+		return drafts[i].skill if drafts.has(i) else saved_skills[i]
+	# Old saves had no preset binding. Keep their stage choice until the player
+	# picks a skill or explicitly saves this lineup.
+	if active_skill=="":return Legion.valid(legacy_skills.get(level))
+	return active_skill
+
 var page=0
 var save_path=SAVE_FILE
 
@@ -46,7 +62,7 @@ func can_play(floor_id:int)->bool:
 func selected_on_page()->int:
 	var first=page*STAGES.size()+1
 	var last=first+STAGES.size()-1
-	return clampi(level,first,last if free_select else mini(last,unlocked))
+	return clampi(level,first,last if free_select else maxi(first,mini(last,unlocked)))
 
 func valid(raw):
 	var result=[]
@@ -56,20 +72,37 @@ func valid(raw):
 	return result
 
 func restore():
+	drafts.clear()
+	legacy_skills.clear()
+	saved_skills.fill("rally")
+	active_skill="rally"
 	var cfg=ConfigFile.new()
 	if cfg.load(save_path)==OK:
 		unlocked=maxi(1,int(cfg.get_value("progress","open",1)))
 		roster=valid(cfg.get_value("army","last",DEFAULT))
 		if roster.is_empty():roster=DEFAULT.duplicate()
 		for i in saves.size():saves[i]=valid(cfg.get_value("army",str(i),[]))
+		var previous=saves.find(roster)
+		active_preset=clampi(int(cfg.get_value("army","active",maxi(0,previous))),0,saves.size()-1)
+		for i in saves.size():
+			saved_skills[i]=Legion.valid(cfg.get_value("army","skill_%d"%i,"rally"))
+		var legacy=cfg.get_value("army","legion_by_level",{})
+		if legacy is Dictionary:legacy_skills=legacy
+		var last=cfg.get_value("army","last_skill","" if not legacy_skills.is_empty() else saved_skills[active_preset])
+		active_skill="" if last=="" and not legacy_skills.is_empty() else Legion.valid(last)
 	level=unlocked
 	page=chapter(level)
 
 func save():
 	var cfg=ConfigFile.new()
 	cfg.set_value("progress","open",unlocked)
+	cfg.set_value("army","active",active_preset)
+	cfg.set_value("army","last_skill",active_skill)
+	if not legacy_skills.is_empty():cfg.set_value("army","legion_by_level",legacy_skills)
 	cfg.set_value("army","last",roster)
-	for i in saves.size():cfg.set_value("army",str(i),saves[i])
+	for i in saves.size():
+		cfg.set_value("army",str(i),saves[i])
+		cfg.set_value("army","skill_%d"%i,saved_skills[i])
 	return cfg.save(save_path)==OK
 
 func win():
@@ -78,27 +111,42 @@ func win():
 	return save()
 
 func toggle(k):
-	slot=-1
 	if k in roster:roster.erase(k)
 	elif k>=0 and k<UNIT_COUNT and roster.size()<SLOTS:roster.append(k)
 
-func swap_at(i):
-	if i>=roster.size():return
-	if slot<0:
-		slot=i
-		return
-	var old=roster[slot]
-	roster[slot]=roster[i]
-	roster[i]=old
-	slot=-1
+func move_member(from_index,to_index):
+	if from_index<0 or from_index>=roster.size():return
+	if to_index>=roster.size():
+		roster.append(roster.pop_at(from_index))
+	elif to_index>=0:
+		var other=roster[to_index]
+		roster[to_index]=roster[from_index]
+		roster[from_index]=other
 
 func store_preset(i):
+	if i!=active_preset:return "请先切换阵容"
 	if roster.is_empty():return "先选择出战兵种"
+	var old=saves[i]
+	var old_skill=saved_skills[i]
+	var previous=active_skill
+	active_skill=equipped()
+	saved_skills[i]=active_skill
 	saves[i]=roster.duplicate()
-	return "已保存阵容 %d"%(i+1) if save() else "写入失败，请检查存档目录"
+	if not save():
+		saves[i]=old
+		saved_skills[i]=old_skill
+		active_skill=previous
+		return "写入失败，请检查存档目录"
+	drafts.erase(i)
+	return "已保存阵容 %d"%(i+1)
+
+func lineup(i):
+	if i==active_preset:return roster
+	return drafts[i].roster if drafts.has(i) else saves[i]
 
 func load_preset(i):
-	if saves[i].is_empty():return "这里还没有保存阵容"
-	roster=saves[i].duplicate()
-	slot=-1
-	return "已载入阵容 %d"%(i+1)
+	if i<0 or i>=saves.size() or i==active_preset:return
+	drafts[active_preset]={"roster":roster.duplicate(),"skill":equipped()}
+	roster=lineup(i).duplicate()
+	active_skill=equipped(i)
+	active_preset=i

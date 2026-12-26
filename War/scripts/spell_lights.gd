@@ -18,6 +18,7 @@ func _ready():
 	glow.gradient.colors=PackedColorArray([Color.WHITE,Color(1,1,1,.58),Color(1,1,1,.13),Color(1,1,1,0)])
 	for i in LIMIT:
 		var lamp=PointLight2D.new()
+		lamp.range_layer_min=get_canvas_layer_node().layer if get_canvas_layer_node() else 0
 		lamp.range_item_cull_mask=2
 		lamp.texture=glow
 		lamp.height=75.

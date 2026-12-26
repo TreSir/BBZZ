@@ -20,7 +20,8 @@ func test():
 	game.menu("prepare")
 	var ui=game.ui
 	for id in [3,1,0]:
-		ui.mouse=Vector2(166+164*id,240)
+		ui.mouse=Vector2(330+164*id,240)
+		game.route("unit_%d"%id)
 		ui.queue_redraw()
 		await process_frame
 		await RenderingServer.frame_post_draw
@@ -35,7 +36,8 @@ func test():
 		for clip in Poses.CLIPS+[{0:"bash",1:"dash",3:"evolve"}[id]]:expect(player.has_animation(clip),clip)
 	for id in [2,10]:
 		ui.library.scroll_to(0 if id==2 else ui.library.limit())
-		ui.mouse=Vector2(495,245) if id==2 else Vector2(165,460)
+		ui.mouse=Vector2(658,245) if id==2 else Vector2(658,460)
+		game.route("unit_%d"%id)
 		ui.queue_redraw()
 		await process_frame
 		await RenderingServer.frame_post_draw

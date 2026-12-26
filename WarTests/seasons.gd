@@ -20,13 +20,15 @@ func test():
 	game=load("res://Battle.tscn").instantiate()
 	root.add_child(game)
 	game.check=true
+	game.music_mute=true
 	game.music.stop()
 	game.tower.save_path="user://season_check.cfg"
 	game.tower.roster=game.Tower.DEFAULT.duplicate()
 	game.tower.unlocked=1
 	game.tower.free_select=true
 	game.route("climb")
-	game.route("page_1")
+	game.route("region_1")
+	game.ui.expedition.update(game.tower,1.)
 	await shot("spring-map")
 	game.route("level_7")
 	await shot("spring-camp")
@@ -95,6 +97,7 @@ func test():
 			clock=end
 		frames.sort()
 		print(key," frame ms median ",frames[50]," p95 ",frames[95]," units ",game.all_actors.size())
+	game.music.stop()
 	game.queue_free()
 	await create_timer(.15).timeout
 	quit(1 if failed else 0)

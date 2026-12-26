@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>暴兵战争 · 远征界面实机预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#201712;color:#f7e3b8;width:min(96%,1500px);font:16px "Microsoft YaHei",sans-serif}header{display:flex;align-items:center;gap:16px;padding:16px 0}b{font-size:21px}output{flex:1;color:#ceaa7d}button{cursor:pointer;background:#463021;color:#fff0cc;border:1px solid #905e3c;padding:.55em .8em;border-radius:7px}button:hover{background:#75492c}main{text-align:center;background:#140e0a;border-radius:12px;overflow:hidden}video,img{vertical-align:middle;max-width:100%;max-height:calc(100vh - 248px)}nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:16px 0}button[aria-current=true]{background:#ad392c;color:#fff6e6}footer{font-size:14px;color:#c9ac89;text-align:center;margin:0 0 15px}@media(max-width:930px){header{flex-wrap:wrap}b{width:100%}}
+</style>
+<header><b>暴兵战争 · 实机界面</b><output></output><button data-clip="战吼火焰">▶ 火焰特写</button><button data-clip="交互动效">▶ 旧版交互动效</button><button id="prev">← 上一张</button><button id="next">下一张 →</button></header>
+<main><a target="_blank"><img alt=""></a><video playsinline controls hidden></video></main><nav></nav>
+<footer>用左右方向键切换，点击画面查看 1600 × 900 原图。关卡进度和阵容来自独立测试存档。</footer>
+<script>
+const shots=["01-首页.png","02-模式选择.png","03-雪岭关隘.png","04-春风谷地.png","05-雪岭备战.png","06-春谷备战.png","07-兵种详情.png","08-阵容选择.png","09-开战倒计时.png","10-雪岭战斗.png","11-春谷战斗.png","12-暂停.png","13-声音设置.png","14-战斗结算.png","15-切换阵容二.png","16-战吼说明.png","17-失利结算.png","18-远征世界.png","19-雪岭A区.png","20-兵种筛选.png","21-出兵特效.png"]
+let index=0
+const buttons=shots.map((file,i)=>{
+ const btn=document.createElement("button")
+ btn.textContent=file.slice(3,-4)
+ btn.onclick=()=>show(i)
+ document.querySelector("nav").append(btn)
+ return btn
+})
+const video=document.querySelector("video")
+const clips=document.querySelectorAll("[data-clip]")
+clips.forEach(btn=>btn.onclick=()=>{
+ document.querySelector("a").hidden=true
+ buttons.forEach(b=>b.setAttribute("aria-current",false))
+ clips.forEach(b=>b.setAttribute("aria-current",b===btn))
+ video.hidden=false
+ video.src=btn.dataset.clip+".mp4"
+ video.loop=btn.dataset.clip==="战吼火焰"
+ document.querySelector("output").textContent=video.loop?"号角就绪 · 火焰循环":"交互动效 · 含音效"
+ video.play().catch(()=>{})
+})
+function show(i){
+ video.pause()
+ video.hidden=true
+ document.querySelector("a").hidden=false
+ clips.forEach(b=>b.setAttribute("aria-current",false))
+ index=(i+shots.length)%shots.length
+ const file=shots[index]
+ document.querySelector("img").src=file
+ document.querySelector("a").href=file
+ document.querySelector("img").alt=buttons[index].textContent
+ document.querySelector("output").textContent=(index+1)+" / "+shots.length+"　"+buttons[index].textContent
+ buttons.forEach((b,j)=>b.setAttribute("aria-current",j===index))
+}
+document.querySelector("#prev").onclick=()=>show(index-1)
+document.querySelector("#next").onclick=()=>show(index+1)
+document.addEventListener("keydown",e=>{if(!video.hidden)return;if(e.key==="ArrowLeft")show(index-1);if(e.key==="ArrowRight")show(index+1)})
+show(17)
+</script></html>

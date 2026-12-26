@@ -50,4 +50,4 @@ crystal_ground={
 
 [testing]
 
-free_select=true
+free_select=false

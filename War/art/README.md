@@ -39,7 +39,7 @@
 
 狐面剑士和小雪怪的战斗动作帧按 10 列、16 行排列，每格 320 × 256。编辑骨骼后，从仓库根目录运行 `godot --path War --script ../WarTests/bake.gd` 重烘焙默认两套动作帧，可在末尾加 `-- Fox` 或 `-- Yeti` 单独更新。帧序见 [poses.gd](../scripts/poses.gd)。独立立绘可单独替换，烘焙动作不会覆盖它。
 
-[界面](ui/) 按品牌、图标、按键、模式、面板和属性分类，九宫格边距见 [ui_atlas.gd](../scripts/ui_atlas.gd)。[雪岭](scenes/pass/) 和 [春野](scenes/spring/) 各自保存地图、营地和战场图层。角色蒙皮部件、连续动作帧以及春野岸边植被按原坐标采样，替换时保持布局和尺寸。
+[界面](ui/) 按品牌、图标、按键、模式、面板和属性分类，图标配置见 [ui_atlas.gd](../scripts/ui_atlas.gd)。旧面板贴图仍保留作参考。木框和纸张的颜色、纹理、铜饰及按钮由 [skin.gd](../scripts/skin.gd) 统一绘制。[远征全景](ui/modes/expedition.png) 不含交互文字，替换地形时在 [expedition.gd](../scripts/expedition.gd) 调整 PINS 和 BENDS，坐标空间为 2160 × 900。[雪岭](scenes/pass/) 和 [春野](scenes/spring/) 各自保存地图、营地和战场图层。角色蒙皮部件、连续动作帧以及春野岸边植被按原坐标采样，替换时保持布局和尺寸。
 
 ## 导入与检查
 
@@ -51,3 +51,15 @@ godot --headless --path War --script ../WarTests/art_check.gd
 godot --path War --resolution 1600x900 --audio-driver Dummy --script ../WarTests/animations.gd -- --scratch
 godot --path War --audio-driver Dummy --script ../WarTests/art_gallery.gd
 ```
+
+
+## 军团技图标
+
+[神圣庇护与战场复苏](ui/icons/legion.png) 由内置 imagegen 生成。图集比例为 2∶1，左半为护盾，右半为治疗。[备战与战斗共用的绘制脚本](../scripts/legion_badge.gd) 取各半中心的内切圆。全军战吼沿用 [horn.png](ui/icons/horn.png)。火焰和军团光效由 Shader 分别绘制。
+
+<details>
+<summary>图集生成提示词</summary>
+
+A 2:1 wide rectangular game icon texture atlas for an original premium hand-painted cartoon fantasy strategy game. Exactly two equally large, equally spaced illustrated emblems side by side, centers at (25%,50%) and (75%,50%). The left half fills edge to edge with luminous deep sapphire blue magical rays, the right half with deep emerald green magical rays. No frames, no borders, no outline around the icon squares, no buttons, no gaps. In each half the focal object fits within an imaginary centered circle occupying 78% of that square. Bold ink linework, painterly cel shading, strong chunky silhouettes, specular bevels, deep shadows, glowing highlights, vivid warm gold trim, clean and readable at 80 px size. Left object: ONE magnificent royal blue kite shield with thick burnished gold rim, a glowing radiant four pointed pale cyan star in the middle and a pair of short white angel wings swept upwards on either side. Dynamic light streaks radiate from behind the shield. RIGHT object: ONE luminous faceted mint green heart gemstone set in a polished golden V-shaped cradle of two fresh green leaves, a chunky bright white plus sign centered inside the green heart, magical healing glints and vertical light beams behind. Markedly green, no blue in right half. Both icons identical scale. No letters, no text, no UI, no other objects.
+
+</details>

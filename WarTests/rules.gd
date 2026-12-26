@@ -8,15 +8,27 @@ func expect(ok,what):
 func _initialize():
 	var b=Rules.new()
 	b.start()
+	b.gold[0]=5000
+	b.press(4)
+	for j in 30:b.advance()
+	var before=b.bought[0]
+	for j in 30:b.advance()
+	expect(b.bought[0]-before==20,"20 recruits per second after hold delay")
+	b.release()
+	before=b.bought[0]
+	for j in 6:b.advance()
+	expect(b.bought[0]==before,"release stops repeating")
+	b=Rules.new()
+	b.start()
 	b.rng.seed=71
 	b.press(0)
-	for j in 45:b.advance()
+	for j in 8:b.advance()
 	expect(b.history[0].slice(0,4)==[4,0,0,0] and b.gold[0]==360 and b.income[0]==636 and b.left[0]==52,"4 shields")
 	b.press(2)
-	for j in 59:b.advance()
+	for j in 8:b.advance()
 	expect(b.history[0].slice(0,4)==[4,0,4,0] and b.gold[0]==60 and b.income[0]==668 and b.left[0]==44,"4 mages")
 	b.release()
-	for j in 795:b.advance()
+	for j in 883:b.advance()
 	expect(b.ticks==899 and b.gold[0]==60,"no trickle")
 	b.advance()
 	expect(b.wave==2 and b.ticks==900 and b.gold[0]==728 and b.left[0]==60 and not b.pressed,"30s exact, no interest, hold")
@@ -66,6 +78,7 @@ func _initialize():
 	expect(b.won==1 and b.elapsed==600.,"time limit")
 	check_wolf()
 	check_shield_bash()
+	check_legion()
 	print("Rules: ",errors," errors")
 	quit(errors)
 
@@ -126,3 +139,39 @@ func check_shield_bash():
 			expect((foe.stun>0.)==guard.shield_bash,"bash and stun agree")
 			if previous==4:break
 	expect(previous==4,"shield attack returns to normal")
+
+
+func check_legion():
+	for skill in ["ward","renew"]:
+		var b=Rules.new()
+		b.configure(1,[0,4],skill)
+		b.start()
+		expect(b.shout[0]==Rules.LEGION_SKILLS[skill].initial,"skill initial delay")
+		b.shout[0]=0.
+		expect(not b.activate_legion_skill() and b.shout[0]==0.,"no soldiers")
+		b.press(0)
+		b.release()
+		var s=b.team[0][0]
+		if skill=="ward":
+			expect(b.activate_legion_skill() and not b.activate_legion_skill(),"ward cooldown")
+			expect(is_equal_approx(s.barrier,s.cap*.35),"shield ratio")
+			var initial=s.barrier
+			b.hurt(s,50.,null,true)
+			expect(s.hp==s.cap and is_equal_approx(s.barrier,initial-30.),"armor before barrier")
+			b.hurt(s,s.barrier+14.,null)
+			expect(s.hp==s.cap-14. and s.barrier==0.,"overflow")
+			b.shout[0]=0.
+			b.activate_legion_skill()
+			b.press(4)
+			b.release()
+			expect(b.team[0][1].barrier==0.,"no buff for later spawns")
+			s.stun=8.
+			for j in 210:b.update_soldier(s,Rules.STEP)
+			expect(s.barrier==0.,"shield expires")
+		else:
+			expect(not b.activate_legion_skill() and b.shout[0]==0.,"no wounded")
+			s.hp=s.cap*.5
+			expect(b.activate_legion_skill() and is_equal_approx(s.hp,s.cap*.88),"heal ratio")
+			b.shout[0]=0.
+			expect(b.activate_legion_skill() and s.hp==s.cap,"heal cap")
+		expect(b.shout[0]==Rules.LEGION_SKILLS[skill].cooldown,"cooldown")

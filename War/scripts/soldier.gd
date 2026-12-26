@@ -32,13 +32,16 @@ var bar=Node2D.new()
 func present(alpha:float):
 	var goal=Vector2(s.x,s.y)
 	position=s.previous.lerp(goal,alpha) if s.previous.distance_squared_to(goal)<4096. else goal
+	if dash_fx and dash_fx.visible:dash_fx.present(self,s.age+alpha*RULES.STEP)
 
 var marker:Color
 var grow=1.
-var halo
-var sparks
+var dash_fx
+var rage_fx
+var evolved_at=0.
 var last_pose=-1
 var last_hp=-1.
+var last_barrier=-1.
 var last_stun=false
 var last_credit=-1
 var last_boost=false
@@ -138,18 +141,22 @@ func setup_shadow(pack):
 
 func recycle():
 	hide()
-	if halo:
-		halo.hide()
-		sparks.emitting=false
-		sparks.hide()
+	if dash_fx:dash_fx.hide()
+	if rage_fx:rage_fx.hide()
 	s=null
 
 func reuse(unit):
+	art.material=materials[0]
+	if dash_fx:
+		dash_fx.hide()
+		dash_fx.waiting=false
+	if rage_fx:rage_fx.hide()
 	wolf_blend=0.
 	s=unit
 	falling=false
 	flinch=0.
 	transform_time=0.
+	evolved_at=0.
 	dashing=false
 	modulate=Color.WHITE
 	rotation=0.
@@ -169,55 +176,44 @@ func reuse(unit):
 	show()
 	sync(0.,false)
 
+func launch_dash(victim):
+	dashing=true
+	if not victim:return
+	if not dash_fx:
+		dash_fx=preload("res://fx/skills/battle_dash.gd").new()
+		add_child(dash_fx)
+		dash_fx.setup(art)
+	dash_fx.launch(s,victim)
+
 func evolve():
 	mode=s.evo
-	if mode==0:return
-	if s.type==3:transform_time=.56
-	for m in materials:
-		m.set_shader_parameter("fire" if mode==1 else "ice",1.)
-	if halo:
-		halo.show()
-		sparks.show()
-		sparks.restart()
-		sparks.emitting=true
-		return
-	halo=ColorRect.new()
-	halo.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	halo.size=Vector2(188,207)
-	halo.position=Vector2(-94,-188)
-	halo.z_as_relative=false
-	halo.z_index=5
-	halo.material=ShaderMaterial.new()
-	halo.material.shader=preload("res://fx/aura.gdshader")
-	halo.material.set_shader_parameter("cold",float(mode==2))
-	halo.material.set_shader_parameter("shift",float(s.id))
-	add_child(halo)
-	sparks=CPUParticles2D.new()
-	add_child(sparks)
-	sparks.z_index=26
-	sparks.position=Vector2(0,-30)
-	sparks.emission_shape=CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	sparks.emission_rect_extents=Vector2(60,28)
-	sparks.amount=14
-	sparks.lifetime=.87
-	sparks.direction=Vector2.UP
-	sparks.spread=18.
-	sparks.gravity=Vector2(0,-45)
-	sparks.initial_velocity_min=70.
-	sparks.initial_velocity_max=202.
-	sparks.scale_amount_min=2.
-	sparks.scale_amount_max=6.
-	sparks.angular_velocity_max=190.
-	var ramp=Gradient.new()
-	ramp.colors=PackedColorArray([Color("fff8be"),Color("ff6724") if mode==1 else Color("44dfff"),Color(1,1,1,0)])
-	sparks.color_ramp=ramp
-	sparks.emitting=true
+	if mode==0 or s.type!=3:return
+	transform_time=.56
+	if not rage_fx:
+		rage_fx=preload("res://fx/skills/rage.gd").new()
+		rage_fx.foot=Vector2.ZERO
+		rage_fx.scale=Vector2.ONE*.39
+		add_child(rage_fx)
+	rage_fx.show()
+	art.material=rage_fx.coat
+
+func update_rage():
+	var age=maxf(0.,s.age-evolved_at)
+	var t=rage_fx.BURST+(age-.28)*2.34
+	rage_fx.sample(t)
+	rage_fx.coat.set_shader_parameter("flash",maxf(s.flash*6.,rage_fx.burst*.84))
+	rage_fx.coat.set_shader_parameter("rally",float(s.buff>0.))
+	rage_fx.coat.set_shader_parameter("tint",float(s.team))
 
 func combat_frame(dt,attack):
 	# Bake the impact marker onto the first frame where damage has landed.
 	# The yeti connects 1/3 into its punch, the fox halfway through the slash.
 	flinch=maxf(0.,flinch-dt)
 	if last_hp>s.hp and flinch<=0. and s.action<=0.:flinch=Poses.HURT_TIME
+	if transform_time>0.:
+		transform_time=maxf(0.,.56-(s.age-evolved_at))
+		if transform_time>0. and s.action<=0.:
+			return Poses.sample(Poses.SPECIAL,Poses.END,1.-transform_time/.56)
 	if s.action>0.:
 		flinch=0.
 		if s.type in [0,1]:
@@ -225,9 +221,6 @@ func combat_frame(dt,attack):
 			return Poses.sample(Poses.ATTACK,Poses.HURT,attack)
 		if attack<.5:return Poses.sample(Poses.ATTACK,Poses.ATTACK+10,attack*2.)
 		return Poses.sample(Poses.ATTACK+10,Poses.HURT,attack*2.-1.)
-	if transform_time>0.:
-		transform_time=maxf(0.,transform_time-dt)
-		return Poses.sample(Poses.SPECIAL,Poses.END,1.-transform_time/.56)
 	if s.stun>0.:return Poses.HURT+2
 	if flinch>0.:return Poses.sample(Poses.HURT,Poses.FALL,1.-flinch/Poses.HURT_TIME)
 	if s.walk:
@@ -278,7 +271,11 @@ func update_rig(dt,attack):
 
 func sync(dt,boosted):
 	if falling:return
+	# A diagonal approach can finish several ticks before the attack starts.
+	if dash_fx and dash_fx.waiting and s.pending and s.target:
+		launch_dash(s.target.get_ref())
 	if mode!=s.evo:evolve()
+	if rage_fx and mode==1:update_rage()
 	time+=dt
 	position=Vector2(s.x,s.y)
 	z_index=100+int(s.y)*2
@@ -302,9 +299,10 @@ func sync(dt,boosted):
 		for m in materials:
 			m.set_shader_parameter("flash",s.flash*8)
 			m.set_shader_parameter("boost",float(boosted))
-	if last_hp!=s.hp or boosted or last_boost or s.stun>0 or last_stun or last_grow!=grow or last_credit!=s.credit:
+	if last_hp!=s.hp or last_barrier!=s.barrier or boosted or last_boost or s.stun>0 or last_stun or last_grow!=grow or last_credit!=s.credit:
 		bar.queue_redraw()
 		last_hp=s.hp
+		last_barrier=s.barrier
 		last_stun=s.stun>0
 		last_boost=boosted
 		last_grow=grow
@@ -318,11 +316,15 @@ func _draw():
 	draw_set_transform(Vector2.ZERO)
 func draw_bar():
 	var y=-h*grow-10
+	if s.type==0:y-=5 # Keep the horn tips clear at the top of the stride.
 	if s.type==2:y-=18
 	bar.draw_rect(Rect2(-24,y,48,7),Color("1b243a"))
 	var tip=-29 if not s.team else 29
 	bar.draw_colored_polygon([Vector2(tip-5,y-1),Vector2(tip+5,y-1),Vector2(tip,y+8)],marker)
 	bar.draw_rect(Rect2(-22,y+1.5,44*maxf(0.,s.hp/s.cap),4),marker)
+	if s.barrier>0.:
+		bar.draw_rect(Rect2(-23,y+7,46,4),Color("12345a"))
+		bar.draw_rect(Rect2(-22,y+7,44*s.barrier/s.barrier_max,3),Color("99fbff"))
 	if s.buff>0:bar.draw_rect(Rect2(-22,y-3,44*s.buff/5.,2.5),Color("ffcb56"))
 	if s.type==3:
 		for i in 2:
@@ -333,10 +335,8 @@ func draw_bar():
 func fall():
 	falling=true
 	bar.hide()
-	if halo:
-		halo.hide()
-		sparks.emitting=false
-		sparks.hide()
+	if dash_fx:dash_fx.hide()
+	if rage_fx:rage_fx.hide()
 	if rig:
 		art.material.set_shader_parameter("flash",0.)
 		set_motion("fall",0.)

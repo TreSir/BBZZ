@@ -38,7 +38,7 @@ func test():
 		mix.play(key)
 		expect(mix.next_allowed.has(key),"play "+key)
 	mix.stop_all()
-	expect(count==44,"clip count")
+	expect(count==46,"clip count")
 	game.reset()
 	game.handle("pause")
 	expect(mix.frozen,"pause")

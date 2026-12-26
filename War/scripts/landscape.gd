@@ -44,6 +44,14 @@ func picture(container,texture,x,y,w,h):
 	container.add_child(obj)
 	return obj
 
+var petals=preload("res://scripts/petals.gd").new()
+var ambience=true
+
+func set_ambience(active):
+	ambience=active
+	bridge.material.set_shader_parameter("ice_light",active)
+	petals.visible=spring and active
+
 func _ready():
 	seed_gen.seed=982
 	far_layer=picture(self,SKY,0,0,1780,446)
@@ -55,6 +63,7 @@ func _ready():
 	valley.material=ShaderMaterial.new()
 	valley.material.shader=preload("res://fx/valley.gdshader")
 	valley.hide()
+	add_child(petals)
 	add_child(road)
 	road.add_child(snow_ground)
 	for i in 3:
@@ -145,6 +154,8 @@ func reset_field(level=1):
 	for item in [far_layer,forest,bridge,snow_ground,edge,tracks]:
 		item.visible=not spring
 	valley.visible=spring
+	petals.phase=(level-1)%6
+	set_ambience(ambience)
 	if spring and not meadow:
 		meadow=preload("res://scripts/meadow.gd").new()
 		road.add_child(meadow)
@@ -173,6 +184,7 @@ func sync_ground():
 
 func pose_crystals(clock:float):
 	for tower in towers:tower.pose(clock)
+	petals.pose(clock)
 
 func pan(x:float):
 	offset=x
@@ -182,18 +194,19 @@ func pan(x:float):
 	bridge.position.x=-x*.182
 	road.position.x=-x
 	valley.position.x=-x*.182
+	petals.position.x=-x*.182
 	if spring:
 		valley.material.set_shader_parameter("pan",x)
 		meadow.grove.pan(x)
 	edge.position.x=-x*1.16
 
-func grass_event(kind,s,clock):
+func grass_event(kind,s,clock,other=null):
 	if not spring or not s:return
 	if kind=="fall":meadow.contact.strides.erase(s.id)
 	if s.type==2:return
 	var point=Vector2(s.x,s.y)
 	match kind:
-		"stomp":meadow.contact.impact(point,119.,clock)
+		"stomp":meadow.contact.impact(Vector2(other.x,other.y) if other else point,139.,clock)
 		"hit":
 			if s.type==0 and s.shield_bash:meadow.contact.impact(point+Vector2(s.dir*49,0),64.,clock)
 			elif s.type==3:meadow.contact.impact(point+Vector2(s.dir*54,0),95. if s.evo else 70.,clock)

@@ -6,7 +6,7 @@ extends Node
 enum { FIELD, CUE, UI }
 const BANK={
 	"click":[-9,55,UI],
-	"tick":[-12,250,CUE], "start":[-6,350,CUE], "pay":[-6,500,CUE],
+	"tick":[-10,250,CUE], "start":[-6,350,CUE], "pay":[-7,120,CUE],
 	"rally":[-7,600,CUE], "evolve":[-9,1350,CUE],
 	"warning":[-9,4200,CUE], "break":[-10,700,CUE],
 	"victory":[-8,800,CUE], "defeat":[-9,800,CUE], "draw":[-7,800,CUE],
@@ -20,7 +20,7 @@ const BANK={
 	"stomp":[-12,560,FIELD], "cannon":[-11,340,FIELD], "burst":[-12,325,FIELD],
 	"siege":[-13,340,FIELD],
 }
-const VARIANTS={"grass":3,"step":3,"blade":2,"paw":2}
+const VARIANTS={"tick":3,"grass":3,"step":3,"blade":2,"paw":2}
 const HIT=["shield","blade","spark","slam","paw","thrust","pierce","knife","splash","tusk","bite"]
 const BATTLE=preload("res://scripts/battle.gd")
 var pools=[[],[],[]]
@@ -65,6 +65,7 @@ func stop_all():
 			player.stop()
 			player.stream_paused=false
 	next_allowed.clear()
+	sequence["tick"]=0
 	next_field=0
 	next_step=0
 	duck_until=0
@@ -78,7 +79,7 @@ func freeze(value:bool):
 			if player.playing or player.stream_paused:
 				player.stream_paused=value
 
-func play(key:String, gain:=0.0):
+func play(key:String, gain:=0.0, start:=0.):
 	if not enabled:return
 	var spec=BANK[key]
 	var group=spec[2]
@@ -98,8 +99,8 @@ func play(key:String, gain:=0.0):
 		var index=sequence.get(key,0)
 		player.stream=clips[key][index]
 		player.volume_db=spec[0]+gain
-		player.play()
-		if gate in ["rally","pay","warning","evolve"]:
+		player.play(start)
+		if gate in ["rally","pay","warning","evolve"] and (gate!="pay" or gain==0.):
 			duck_until=maxi(duck_until,now+(1300 if gate=="rally" else 600))
 		sequence[key]=(index+1)%clips[key].size()
 		next_allowed[gate]=now+spec[1]

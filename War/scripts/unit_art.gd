@@ -19,8 +19,7 @@ func label(x,y,msg,size=20,col=LIGHT,center=false,heavy=true,stroke=0):
 	if stroke:draw_string_outline(f,pos,msg,HORIZONTAL_ALIGNMENT_LEFT,-1,size,stroke,Color("24151b"))
 	draw_string(f,pos,msg,HORIZONTAL_ALIGNMENT_LEFT,-1,size,col)
 func art(key:String,r:Rect2,tint=Color.WHITE):
-	if atlas.PATCHES.has(key):atlas.patch(self,key,r,tint)
-	else:draw_texture_rect(atlas.textures[key],r,false,tint)
+	draw_texture_rect(atlas.textures[key],r,false,tint)
 
 func icon(i,x,y,n,mod=Color.WHITE):
 	var key=["coin","income","helmet","blue","horn","red"][i]
@@ -34,51 +33,32 @@ func portrait_region(id):
 
 func portrait_frame(r:Rect2,hot:bool,unit:int,window_height=0):
 	var large=r.size.x>120
-	var bevel=14. if large else 10.
-	var rim=5. if large else 4.
-	var inset=10. if large else 7.
-	var shadow=Rect2(r.position+Vector2(0,2),r.size)
-	cut(shadow.grow(2),bevel+1,Color("0a0c19"),Color("090a16"))
-	if hot:
-		cut(r.grow(6),bevel+4,Color("00ebff45"),Color("0cf2ff66"))
-		cut(r.grow(3),bevel+2,Color("8fffff"),Color("00c6ff"))
-	cut(r.grow(1),bevel+1,Color("131b2a"),Color("080d1a"))
-	var light=Color("b3ffff" if hot else "b7d1ec")
-	var metal=Color("16b7d4" if hot else "536987")
-	var shade=Color("0d657d" if hot else "253450")
-	cut(r,bevel,light,shade)
-	var outer=corners(r.grow(-1),bevel-.5)
-	var inner=corners(r.grow(-rim),bevel-rim*.55)
-	var facets=[light.lerp(metal,.45),metal,metal.darkened(.24),shade.darkened(.26),
-		shade,metal.darkened(.22),metal,metal.lerp(light,.4)]
-	for j in 8:
-		var next=(j+1)%8
-		draw_colored_polygon([outer[j],outer[next],inner[next],inner[j]],facets[j])
-	cut(r.grow(-rim),bevel-rim*.55,Color("090e1d"),Color("111d31"))
-	var well=r.grow(-inset)
+	var pad=8. if large else 5.
+	var radius=14. if large else 10.
+	cut(Rect2(r.position+Vector2(0,3),r.size).grow(1),radius,COAL,COAL)
+	cut(r,radius,Color("be8956"),Color("774828"))
+	cut(r.grow(-2),radius-2,Color("4c2f20"),Color("95613b"))
+	cut(r.grow(-4),radius-3,WELL,COAL)
+	if hot:trace(r.grow(-1),radius,AQUA,3.)
+	var well=r.grow(-pad)
 	if unit<0:
-		cut(well.grow(2),bevel*.6,Color("14172b"),Color("293450"))
-		var p=r.get_center()
-		for d in [Vector2(11,0),Vector2(0,11)]:
-			draw_line(p-d,p+d,Color("818ba5"),5,true)
+		for d in [Vector2(10,0),Vector2(0,10)]:draw_line(well.get_center()-d,well.get_center()+d,Color("8b7056"),4.,true)
 		return
 	if window_height:
-		var base=r.grow(-rim-1)
-		cut(base,bevel*.58,Color("101c32"),Color("194c5c"))
 		well.end.y=r.position.y+window_height
-		var strip=Rect2(base.position.x,well.end.y+3,base.size.x,base.end.y-well.end.y-3)
-		cut(strip,bevel*.48,Color("226477"),Color("123747"))
-		draw_line(Vector2(well.position.x+4,strip.position.y),Vector2(well.end.x-4,strip.position.y),Color("598394"),1.)
-	# A dark inner lip and a light lower edge make the portrait sit behind the bevel.
-	var radius=bevel*.55
-	cut(well.grow(2),radius+1,Color("050918"),Color("0b1726"))
-	var poly=corners(well,radius)
+		var tag=Rect2(well.position.x,well.end.y+1,well.size.x,r.end.y-pad-well.end.y-1)
+		sheet(tag,6.)
+	var poly=corners(well,radius*.59)
 	var uv=PackedVector2Array()
 	var source=portrait_texture(unit)
-	var region=portrait_region(unit)
-	var ratio=minf(region.size.x/well.size.x,region.size.y/well.size.y)
+	var ratio=minf(source.get_width()/well.size.x,source.get_height()/well.size.y)
 	for point in poly:
-		uv.append((region.get_center()+(point-well.get_center())*ratio)/source.get_size())
+		uv.append((source.get_size()*.5+(point-well.get_center())*ratio)/source.get_size())
 	draw_colored_polygon(poly,Color.WHITE,uv,source)
-	draw_polyline([poly[6],poly[7],poly[0],poly[1],poly[2]],Color("070c2177"),3. if large else 2.,true)
-	draw_polyline([poly[3],poly[4],poly[5],poly[6]],Color("afdaff66"),1.,true)
+	trace(well,radius*.59,Color("26150f"),2.)
+
+func check_mark(p:Vector2):
+	draw_circle(p+Vector2.DOWN,18,COAL,true,-1,true)
+	draw_circle(p,16,Color("19833e"),true,-1,true)
+	draw_arc(p,15,0,TAU,38,Color("94de62"),2,true)
+	draw_polyline([p+Vector2(-8,-1),p+Vector2(-2,6),p+Vector2(9,-7)],Color("fffdd1"),4.5,true)
