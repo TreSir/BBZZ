@@ -5,7 +5,6 @@ const THEMES=["城堡原景","手绘山谷"]
 var theme_id:=1
 var terrace=preload("res://scripts/mode_terrace.gd").new()
 
-const HOME=preload("res://art/ui/modes/home.png")
 const RAMPART=preload("res://art/ui/modes/rampart.png")
 
 const SCENES=[
@@ -65,18 +64,6 @@ func select_theme(id:int):
 	layer.modulate=Color(.93,.94,.94) if painted else Color(.68,.59,.52)
 	for card in cards:card.material.set_shader_parameter("painted",painted)
 	queue_redraw()
-
-func title(ui):
-	ui.draw_texture_rect(HOME,Rect2(0,0,1600,900),false)
-	var motion=ui.game.transition
-	var bob=motion.settle(.12,.43)
-	var button=roundf(52.*motion.settle(.21,.38))
-	ui.art("logo",Rect2(717,27-80.*bob,750,390))
-	var p=Vector2(1105,558+button)
-	ui.crest(p,484,133)
-	ui.primary("play",Rect2(888,504+button,434,108),"开始游戏")
-	ui.sprite_button("settings","gear",Rect2(1378,17,82,82))
-	ui.sprite_button("exit","exit",Rect2(1492,19,82,82))
 
 func bounds(i):
 	var r=AREAS[i]

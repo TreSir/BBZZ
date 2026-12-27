@@ -9,6 +9,7 @@ var legion=preload("res://scripts/legion_badge.gd").new()
 const PRESET_NAMES=["阵容一","阵容二","阵容三"]
 const ModeMenu=preload("res://scripts/modes.gd")
 var modes=ModeMenu.new()
+var summit=preload("res://scripts/summit.gd").new()
 const Tower=preload("res://scripts/tower.gd")
 const Units=preload("res://scripts/soldier.gd")
 var models={}
@@ -68,6 +69,7 @@ func _process(dt):
 	if game.screen=="battle":
 		legion.advance(self,dt)
 		if not game.pause and not game.result and not game.transition.active:orders.advance(self,game.b,dt)
+	if game.screen=="title":summit.advance(self,dt)
 	if game.screen=="modes":modes.animate(self,dt)
 	else:modes.hover.fill(0.)
 
@@ -79,6 +81,7 @@ func _ready():
 	orders.setup(self)
 	world.setup(self)
 	legion.setup(self)
+	summit.setup(self)
 	modes.setup(self)
 	library.setup(self)
 	lineup_drag.setup(self)
@@ -643,7 +646,7 @@ func _draw():
 		display_idle(-1)
 	boxes.clear()
 	match game.screen:
-		"title":modes.title(self)
+		"title":summit.controls(self)
 		"modes":modes.draw_menu(self)
 		"world":world.paint(self)
 		"stages":stages()

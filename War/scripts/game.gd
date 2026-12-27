@@ -127,6 +127,8 @@ func menu(next):
 		clear_spells()
 	auras.clear()
 	screen=next
+	if next=="title":ui.summit.enter()
+	else:ui.summit.leave()
 	ui.legion.opened=false
 	ui.test_bar.opened=false
 	select_music()
@@ -507,6 +509,11 @@ func set_battle_paused(frozen:bool):
 	ui.queue_redraw()
 
 func handle(cmd):
+	if cmd=="replay_title" and screen=="title":
+		sound("click")
+		ui.summit.enter(true)
+		ui.queue_redraw()
+		return
 	if cmd=="settings":
 		sound("click")
 		toggle_settings()

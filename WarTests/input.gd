@@ -122,8 +122,8 @@ func test():
 	game.tower.active_preset=0
 	game.tower.roster=game.Tower.DEFAULT.duplicate()
 	await shot("title")
-	expect(game.ui.at(Vector2(1530,55))=="exit" and game.ui.at(Vector2(1476,54))==null,"exit and gap")
-	click(1418,53)
+	expect(game.ui.at(Vector2(1535,144))=="exit" and game.ui.at(Vector2(1535,103))==null,"exit and gap")
+	click(1535,63)
 	await process_frame
 	await RenderingServer.frame_post_draw
 	expect(game.screen=="title" and game.settings_open,"title settings")
@@ -131,7 +131,7 @@ func test():
 	await process_frame
 	await RenderingServer.frame_post_draw
 	expect(not game.settings_open and game.screen=="title","settings done")
-	click(1105,568)
+	click(339,674)
 	game.ui.mouse=Vector2.ZERO
 	# The three panels land at different times after the navigation wipe.
 	# Compare their resting bounds only after the last panel has settled.

@@ -15,7 +15,6 @@ var textures={
 	"clock":preload("res://art/ui/keys/clock.png"),
 	"coins":preload("res://art/ui/keys/coins.png"),
 	"population":preload("res://art/ui/keys/population.png"),
-	"logo":preload("res://art/ui/brand/logo.png"),
 	"blue":preload("res://art/ui/icons/blue.png"),
 	"red":preload("res://art/ui/icons/red.png"),
 	"horn":preload("res://art/ui/icons/horn.png"),
