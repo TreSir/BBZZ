@@ -1,11 +1,12 @@
 extends Node2D
 # Every draw is a pure sample of the skill clock, including procedural particles.
 var clock=0.
-var glow_map=GradientTexture2D.new()
+static var glow_map:GradientTexture2D
 var rear=Node2D.new()
 var front=Node2D.new()
 
-func _ready():
+static func prepare_glow():
+	glow_map=GradientTexture2D.new()
 	var ramp=Gradient.new()
 	ramp.offsets=PackedFloat32Array([0.,.12,.34,.64,1.])
 	ramp.colors=PackedColorArray([Color.WHITE,Color(1,1,1,.86),Color(1,1,1,.47),Color(1,1,1,.12),Color(1,1,1,0)])
@@ -15,6 +16,9 @@ func _ready():
 	glow_map.fill=GradientTexture2D.FILL_RADIAL
 	glow_map.fill_from=Vector2(.5,.5)
 	glow_map.fill_to=Vector2(1.,.5)
+
+func _ready():
+	if not glow_map:prepare_glow()
 	rear.name="Ground"
 	front.name="Flashes"
 	rear.z_index=-40

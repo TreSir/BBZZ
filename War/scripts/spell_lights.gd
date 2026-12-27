@@ -30,7 +30,21 @@ func begin():
 	count=0
 
 func cast(pos:Vector2,tint:Color,strength:float):
-	if count>=LIMIT or strength<.01:return
+	if strength<.01:return
+	# Cap the combined energy of repeated hits instead of adding six white cores.
+	for i in count:
+		var near_lamp=pool[i]
+		var distance=pos.distance_squared_to(near_lamp.position)
+		if distance>14400.:continue
+		if distance<3600.:
+			var previous=near_lamp.energy
+			var blend=strength/(previous+strength)
+			near_lamp.color=near_lamp.color.lerp(tint,blend)
+			near_lamp.position=near_lamp.position.lerp(pos,blend)
+			near_lamp.energy=minf(.94,maxf(previous,strength)+minf(previous,strength)*.23)
+			return
+		strength*=.76
+	if count>=LIMIT:return
 	var lamp=pool[count]
 	lamp.position=pos
 	lamp.color=tint

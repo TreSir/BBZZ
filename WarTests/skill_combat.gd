@@ -49,9 +49,22 @@ func run():
 	unit(0,2,2240.,460.)
 	b.gold[1]=0
 	game.render_units(.01)
+	var crowded="--crowded" in OS.get_cmdline_user_args()
+	var cached_dash=false
+	var cached_beams={}
 	for frame in 120:
 		game._process(1./60.)
+		if crowded:
+			var dash=game.sprites[fox.id].dash_fx
+			if dash and dash.visible:
+				dash.crowded=true
+				cached_dash=true
+			for spell in game.spells:
+				spell.crowded=true
+				if spell.charged and spell.landed:cached_beams[spell.index]=true
 		await process_frame
+		if crowded and frame in [19,59]:
+			root.get_texture().get_image().save_png(OS.get_environment("TEMP")+"/bbzz-chain"+str(frame)+".png")
 		if frame==18:
 			var pos=game.sprites[fox.id].position
 			assert(pos.x>1510.)
@@ -59,6 +72,7 @@ func run():
 			game._process(.1)
 			assert(game.sprites[fox.id].position==pos)
 			game.set_battle_paused(false)
+	if crowded:assert(cached_dash and cached_beams.size()==3)
 	print(events)
 	assert(events.has("dash") and events.has("evolve") and events.get("chain",0)==2)
 	var evo=game.sprites[yeti.id]

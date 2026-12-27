@@ -28,7 +28,6 @@ const VOLUME=Rect2(620,482,424,44)
 const MUSIC_VOLUME=Rect2(620,370,424,44)
 const MAP=Rect2(1306,766,257,93)
 const GOLD=Color("ffca60")
-const DIM=Color("e7cda9")
 const INK=COAL
 const BLUE=Color("2aa8e8")
 const RED=Color("e23b3b")
@@ -41,18 +40,42 @@ var styles={}
 var suppressed=false
 var suppress_at=Vector2.ZERO
 var hover_since=0
+var focused_key
+var focus_time:=0.
+func focus_amount(key):
+	return smoothstep(0.,.15,focus_time) if is_same(key,focused_key) else 0.
+
+func button_motion(key,r):
+	var f=focus_amount(key)
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		r.position.y+=2.
+		return r
+	r.position.y-=roundf(2.*f)
+	return r.grow(roundf(1.5*f))
 func _process(dt):
+	var target=at(mouse)
+	if not is_same(focused_key,target):
+		focused_key=target
+		focus_time=0.
+	if target is String and focus_time<.42:
+		focus_time+=dt
+		queue_redraw()
 	if game.screen=="prepare" and not game.settings_open:
 		camp.advance(dt,preview)
+		camp.demonstrate(self,dt)
 		lineup_drag.advance(dt)
 	report.age=report.age+dt if game.result else 0.
-	if game.screen=="battle" and not game.pause and not game.result:
-		legion.clock+=dt
-		if not game.transition.active:orders.advance(self,game.b,dt)
+	if game.screen=="battle":
+		legion.advance(self,dt)
+		if not game.pause and not game.result and not game.transition.active:orders.advance(self,game.b,dt)
 	if game.screen=="modes":modes.animate(self,dt)
 	else:modes.hover.fill(0.)
 
+const Trim=preload("res://scripts/battle_trim.gd")
+var trim_texture
 func _ready():
+	trim_texture=Trim.create(self)
+	camp.setup(self)
 	orders.setup(self)
 	world.setup(self)
 	legion.setup(self)
@@ -66,6 +89,9 @@ func _ready():
 		if not data.model or not data.live_preview:continue
 		var actor=data.model.instantiate()
 		models[id]=actor
+		if id==3:
+			for part in actor.find_children("*","Sprite2D",true,false)+actor.find_children("*","Polygon2D",true,false):
+				if part.material==null:part.material=camp.ignition
 		actor.position=data.preview_position
 		actor.scale=Vector2.ONE*data.preview_scale
 		actor.z_index=-25
@@ -81,8 +107,12 @@ func display_idle(id):
 	displayed=id
 	if models.has(id):
 		var actor=models[id]
+		actor.position=Characters.SETS[id].preview_position
+		actor.scale=Vector2.ONE*Characters.SETS[id].preview_scale
+		if id==3:camp.ignition.set_shader_parameter("progress",0.)
 		actor.process_mode=Node.PROCESS_MODE_INHERIT
 		var player=actor.get_node("AnimationPlayer")
+		player.clear_queue()
 		player.play("idle")
 		player.advance(0.)
 		if id==2:actor.start_preview()
@@ -118,28 +148,19 @@ func at(pos):
 	for key in boxes:
 		if boxes[key].has_point(pos):return key
 	return null
-func padlock(p:Vector2,col:Color):
-	draw_arc(p-Vector2(0,3),8,PI,TAU,18,col,4,true)
-	cut(Rect2(p-Vector2(12,4),Vector2(24,17)),4.,col,col.darkened(.13))
-	draw_circle(p+Vector2(0,3),3,COAL,true,-1,true)
-	draw_line(p+Vector2(0,3),p+Vector2(0,9),COAL,3,true)
-
-func art_badge(texture,p,active):
-	round_key(p,47,LEATHER)
-	draw_texture_rect(texture,Rect2(p-Vector2(40,42),Vector2(80,84)),false,Color.WHITE if active else Color(.69,.60,.51))
-
 func sprite_button(key,texture_key,r:Rect2,hit:=Rect2()):
 	var offset=game.transition.top if game.screen=="battle" else Vector2.ZERO
 	boxes[key]=hit if hit.has_area() else r
 	var hot=(not game.settings_open or key=="done") and boxes[key].has_point(mouse)
-	if hot:r.position.y+=2 if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else -2
+	if hot:r=button_motion(key,r)
 	if texture_key=="gold":action_face(r,hot)
 	elif texture_key in ["steel","teal"]:plate(r,LEATHER,12.,3.,hot)
 	else:
 		var p=r.get_center()
 		var radius=minf(r.size.x,r.size.y)*.425
 		round_key(p,radius,LEATHER,hot)
-		draw_set_transform(p+offset,0.,Vector2.ONE*radius/33.)
+		var angle=.31*focus_amount(key) if hot and texture_key in ["gear","settings"] else 0.
+		draw_set_transform(p+offset,angle,Vector2.ONE*radius/33.)
 		match texture_key:
 			"gear","settings":
 				for i in 8:
@@ -164,7 +185,7 @@ func sprite_button(key,texture_key,r:Rect2,hit:=Rect2()):
 func button(id,r,msg,_base,_edge,_text_color=LIGHT,sz=21):
 	boxes[id]=r
 	var hot=r.has_point(mouse) and not game.settings_open
-	if hot:r.position.y+=2 if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else -2
+	if hot:r=button_motion(id,r)
 	plate(r,LEATHER,10.,3.,hot)
 	sheet(r.grow(-4),7.,hot)
 	var p=r.get_center()
@@ -176,7 +197,13 @@ func face(i,x,y,w,h):
 	draw_texture_rect_region(portrait_texture(i),Rect2(x,y,w,h),Rect2(region.get_center()-crop*.5,crop))
 
 func primary(key,r,msg):
-	var p=sprite_button(key,"gold",r).get_center()
+	var face_rect=sprite_button(key,"gold",r)
+	var p=face_rect.get_center()
+	if is_same(focused_key,key) and focus_time<.37 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		var t=focus_time/.37
+		var shine=p+Vector2((t-.5)*(r.size.x-58),-r.size.y*.5+9)
+		draw_line(shine-Vector2(17,0),shine+Vector2(17,0),Color(PEARL,.89*sin(PI*t)),2.7,true)
+		draw_line(shine-Vector2(0,6),shine+Vector2(0,6),Color(LIGHT,.95*sin(PI*t)),2.,true)
 	var size=46 if r.size.y>100 else (28 if r.size.y>=68 else 23)
 	label(p.x,p.y+size*.35,msg,size,Color("fff6d6"),true,true,roundi(size*.21))
 
@@ -202,7 +229,7 @@ func prepare():
 	library.tabs()
 	library.queue_redraw()
 	camp.briefing(self,data,t.level)
-	camp.scenery(self,Tower.spring(t.level))
+	camp.scenery(self,Tower.terrain_key(t.level))
 	display_idle(preview)
 	if preview>=0 and not models.has(preview):
 		var pack=Characters.SETS[preview]
@@ -213,11 +240,15 @@ func prepare():
 		var size=image.get_size()*minf(fit.x,fit.y)
 		draw_texture_rect(image,Rect2(bounds.get_center()-size*.5,size),false)
 	if preview>=0:
+		camp.show_contact(self)
 		crest(Vector2(1253,567),244,51)
 		label(1253,578,Rules.UNITS[preview].name,29,LIGHT,true,true,5)
 		plaque(Rect2(1108,600,304,73))
 		label(1290,645,Rules.SKILLS[preview],27,SEPIA,true)
-		art("skill_%d"%preview,Rect2(1090,593,87,87))
+		var size=87.+camp.hover*9.
+		art("skill_%d"%preview,Rect2(Vector2(1133.5,636.5)-Vector2.ONE*size*.5,Vector2.ONE*size))
+		if camp.hover>.01:
+			draw_arc(Vector2(1134,636),size*.48,-PI*.5,TAU*camp.hover-PI*.5,48,Color(accent(preview),camp.hover),2.,true)
 	else:
 		label(1253,579,"点击兵种查看",24,PEARL,true,true,5)
 	plate(Rect2(43,675,397,76),LEATHER,16.)
@@ -365,19 +396,14 @@ func notice(x,y,msg,size=20,col=PEARL):
 	label(x,y,msg,size,col,true)
 
 func header():
-	plate(Rect2(10,42,175,62),TIMBER,14.)
-	art("clock",Rect2(33,69,26,26))
+	Trim.stamp(self,trim_texture,Trim.TOP,Vector2.ZERO)
 	label(114,91,"%02d:%02d"%[int(b.elapsed/60),int(b.elapsed)%60],23,LIGHT,true)
-	plaque(Rect2(7,4,307,56))
 	label(160,42,"第 %d 关 · %s"%[game.tower.level,Tower.stage(game.tower.level).title],24,SEPIA,true)
-	plate(Rect2(375,6,850,68),LEATHER,18.)
-	sheet(Rect2(382,13,836,54),12.)
 	for side in 2:
 		var hp=Rect2(897 if side else 518,31,185,19)
 		gauge(hp,float(b.towers[side])/Rules.BASE,RED if side else BLUE,side==1)
 		label(1130 if side else 470,50,str(b.towers[side]),25,SEPIA,true)
 		jewel(Vector2(1190 if side else 410,40),21.,RED if side else BLUE)
-	plate(Rect2(721,0,158,96),TIMBER,17.)
 	label(800,32,"军 饷",20,PEARL,true)
 	label(800,65,"%d 秒"%ceili(b.remaining),30,GOLD,true,true,3)
 	gauge(Rect2(742,76,116,7),b.remaining/Rules.PERIOD,AMBER)
@@ -407,22 +433,34 @@ func card(slot):
 	var i=game.tower.roster[slot] if slot<game.tower.roster.size() else -1
 	var x=0
 	var r=Rect2(0,0,82,133)
-	if i<0:
-		portrait_frame(r,false,-1)
-		return
+	Trim.stamp(self,trim_texture,Rect2(-Trim.PAD,Trim.CARD),Trim.card_position(i))
+	if i<0:return
 	var d=Rules.UNITS[i]
 	var down=b.pressed and b.selected[0]==i
-	portrait_frame(r,down or orders.zoom[slot]>.4,i,76)
+	focus_portrait(Rect2(5,5,72,71),i,orders.clock,orders.zoom[slot])
+	if down or orders.zoom[slot]>.4:trace(r.grow(-1),10.,accent(i),2.5)
 	if b.history[0][i]:
 		label(x+55,71,"×%d"%b.history[0][i],15,LIGHT,true,true,5)
 	if down:draw_rect(Rect2(x+8,77,66,2),PAPER)
 	if down and b.affordable(0,i):
 		draw_rect(Rect2(x+8,75,66*(1.-b.cooldown[0]/b.repeat_span),4),GOLD)
 	label(x+41,97,d.name,14 if i==5 else 17,SEPIA,true)
-	icon(0,x+11,102,24)
 	label(x+53,122,str(d.cost),19,SEPIA if b.gold[0]>=d.cost else Color("9b4b33"),true)
 
+# A shared antialiased dot batches the minimap instead of tessellating
+# hundreds of tiny circles each time a unit moves.
+var map_dot:GradientTexture2D
 func minimap():
+	if not map_dot:
+		map_dot=GradientTexture2D.new()
+		map_dot.width=24
+		map_dot.height=24
+		map_dot.fill=GradientTexture2D.FILL_RADIAL
+		map_dot.fill_from=Vector2(.5,.5)
+		map_dot.fill_to=Vector2(1.,.5)
+		map_dot.gradient=Gradient.new()
+		map_dot.gradient.offsets=PackedFloat32Array([.72,1.])
+		map_dot.gradient.colors=PackedColorArray([Color.WHITE,Color(1,1,1,0)])
 	var r=MAP
 	boxes["map"]=r
 	recess(r.grow(5),10.)
@@ -437,8 +475,8 @@ func minimap():
 		for s in b.team[t]:
 			var y=remap(s.y,Rules.TOP,Rules.BOTTOM,r.position.y+11,r.end.y-11)
 			var point=Vector2(r.position.x+s.x*k,y)
-			if s.evo:draw_circle(point,5.,GOLD)
-			draw_circle(point,3.5,col,true,-1,true)
+			if s.evo:draw_texture_rect(map_dot,Rect2(point-Vector2(6,6),Vector2(12,12)),false,GOLD)
+			draw_texture_rect(map_dot,Rect2(point-Vector2(4,4),Vector2(8,8)),false,col)
 	var view=Rect2(r.position.x+game.scroll*k,r.position.y+2,Rules.VIEW*k,r.size.y-4)
 	draw_rect(view,Color(1,1,1,.055))
 	draw_rect(view,LIGHT,false,2.)
@@ -446,11 +484,7 @@ func minimap():
 		button("front",Rect2(1364,728,144,34),"回前线   F",STEEL,INK,GOLD,16)
 
 func footer():
-	board(Rect2(3,715,1594,184))
-	for x in [243,1150,1292]:
-		draw_line(Vector2(x,733),Vector2(x,880),COAL,4.)
-		draw_line(Vector2(x+2,733),Vector2(x+2,880),Color("8c603f"),1.5)
-		for y in [725,890]:tack(Vector2(x,y),4.)
+	Trim.stamp(self,trim_texture,Trim.BOTTOM,Vector2(0,120))
 	for i in 3:
 		var y=750+43*i
 		var pulse=orders.payout.gold_hit if i==0 else (orders.payout.food_hit if i==2 else 0.)
@@ -470,7 +504,7 @@ func footer():
 		label(200,y+28-roundf(pulse*3.),value,size+roundi(3.*pulse),ink.lerp(Color.WHITE,pulse),true,true,4)
 	orders.paint(self,b)
 	boxes["act"]=legion.AREA
-	legion.paint(self,b,legion.AREA.has_point(mouse) and not game.pause and not game.settings_open)
+	legion.paint(self,b)
 	minimap()
 	if b.pressed and not b.affordable(0,b.selected[0]):
 		notice(800,616,"本轮人口不足" if b.left[0]<Rules.UNITS[b.selected[0]].food else "金币不足")
@@ -479,7 +513,16 @@ func footer():
 		if orders.payout.age<.98:toast_y+=48
 		notice(800,toast_y,game.toast,22)
 
+var inspected_actor
+func highlight(unit):
+	var actor=game.sprites.get(unit.id) if unit else null
+	if actor==inspected_actor:return
+	if is_instance_valid(inspected_actor):inspected_actor.inspect(false)
+	inspected_actor=actor
+	if actor:actor.inspect(true)
+
 func clear_hover():
+	highlight(null)
 	last_hover=null
 	hover_since=0
 	suppressed=false
@@ -570,6 +613,7 @@ func tip():
 		if unit:
 			k=unit.type
 			h="soldier_%d"%unit.id
+	highlight(unit)
 	if not is_same(h,last_hover):
 		if not (suppressed and mouse.distance_to(suppress_at)<4. and unit):suppressed=false
 		hover_since=Time.get_ticks_msec()
@@ -596,17 +640,19 @@ func tip():
 
 func _draw():
 	b=game.b
+	if game.screen!="battle" or game.settings_open or game.result or test_bar.opened:highlight(null)
 	if game.screen!="battle":orders.hide()
 	world.sea.visible=game.screen=="world"
 	legion.flame.visible=game.screen=="battle" and not game.result and not game.settings_open
-	modes.layer.visible=game.screen=="modes"
-	for card_node in modes.cards:card_node.visible=modes.layer.visible
+	modes.visible=game.screen=="modes"
 	library.back.visible=game.screen=="prepare"
-	if not library.back.visible:display_idle(-1)
+	if not library.back.visible:
+		camp.spot.hide()
+		display_idle(-1)
 	boxes.clear()
 	match game.screen:
 		"title":modes.title(self)
-		"modes":modes.draw(self)
+		"modes":modes.draw_menu(self)
 		"world":world.paint(self)
 		"stages":stages()
 		"prepare":

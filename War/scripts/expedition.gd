@@ -61,7 +61,7 @@ func consume(ui,e):
 	ui.game.handle("area_%d"%(area+(1 if next else -1)))
 	return true
 
-func road(ui,a,b,bend,open):
+func road(ui,a,b,bend,open,guide:=false):
 	var motion=ui.game.transition
 	var start=motion.delay_at(a.x)
 	var finish=motion.delay_at(b.x)
@@ -86,6 +86,16 @@ func road(ui,a,b,bend,open):
 		ui.draw_circle(p,5.5,Color("482214b3" if open else "302217c9"),true,-1,true)
 		ui.draw_circle(p-Vector2(0,1),3.75,Color("ad5832" if open else "fbeac9"),true,-1,true)
 
+	if open and guide and amount>.99:
+		var phase=fposmod(Time.get_ticks_msec()*.00033,1.)
+		for j in 4:
+			var u=phase-.053*j
+			if u<.15 or u>.84:continue
+			var p=a.lerp(b,u)+bend*(4.*u*(1.-u))
+			var alpha=sin(PI*(u-.15)/.69)*(1.-j*.22)
+			ui.draw_circle(p,9.,Color("ffe090",alpha*.49),true,-1,true)
+			ui.draw_circle(p,4.,Color("fffbe0",alpha),true,-1,true)
+
 func banner(ui,p,now):
 	var q=p+Vector2(0,-33)
 	ui.draw_line(q,q-Vector2(0,71),ui.COAL,7,true)
@@ -109,10 +119,18 @@ func paint(ui):
 	var pins=route.pins
 	for i in pins.size()-1:
 		if Regions.terrain(route,Regions.area_for(route,i))!=scene or Regions.terrain(route,Regions.area_for(route,i+1))!=scene:continue
-		road(ui,pins[i]-delta,pins[i+1]-delta,route.bends[i],t.can_play(base+i+1))
-	for i in 38:
+		road(ui,pins[i]-delta,pins[i+1]-delta,route.bends[i],t.can_play(base+i+1),base+i+1==t.unlocked)
+	for i in (38 if ui.game.land.ambience else 0):
 		var p=Vector2(fposmod(i*197.+sin(i+now*.8)*26.-offset,1640.)-20.,fmod(i*89.+now*(22.+i%7*5.),940.)-20.)
-		if scene.spring:
+		if scene.key=="forge":
+			p.y=900.-p.y
+			p.x+=cos(i+now*1.7)*14.
+			ui.draw_line(p,p+Vector2(2.,-4.-i%4),Color("ffbd52",.68+.29*sin(now*3.+i)),2.4,true)
+		elif scene.key=="aerie":
+			p.x=fposmod(p.x+now*47.,1640.)-20.
+			var v=Vector2.from_angle(i+now*.91)*4.
+			ui.draw_line(p-v,p+v,Color("fff5a8db"),3.,true)
+		elif scene.key=="meadow":
 			var v=Vector2.from_angle(i+now*1.4)*3.8
 			ui.draw_line(p-v,p+v,Color("ffc6e1cb"),3.5,true)
 		else:ui.draw_circle(p,1.8+i%3,Color("ffffffbb"),true,-1,true)

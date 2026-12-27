@@ -102,6 +102,7 @@ func animate(model,clip:String,phase:float):
 func pose(t:float):
 	elapsed=t
 	RenderingServer.global_shader_parameter_set("battle_clock",continuous)
+	land.pose_crystals(continuous)
 	stage.position=Vector2.ZERO
 	var darkness=0.
 	if mode==0:
@@ -159,8 +160,8 @@ func action(key):
 			paused=false
 			restart(mode)
 		"season":
-			spring=not spring
-			land.reset_field(7 if spring else 1)
+			land.next_backdrop()
+			spring=land.spring
 			land.pan(967.)
 	freeze()
 	controls.queue_redraw()

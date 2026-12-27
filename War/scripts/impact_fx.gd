@@ -44,12 +44,13 @@ static func shatter(ui,base,age):
 	var p=base.position+base.heart.position-Vector2(ui.game.cam_display,0)
 	var r=age/.58
 	var a=1.-smoothstep(.27,1.,r)
+	if a<.012:return
 	var glow=base.tint
 	var edge=glow.darkened(.48)
 	var light=glow.lightened(.64)
 	for i in 12:
 		ui.draw_circle(p,(12-i)*(10.+r*17.),Color(glow,.083*a),true,-1,true)
-	for i in 22:
+	for i in (22 if r>.001 else 0):
 		var axis=Vector2.from_angle(i*2.4)
 		var side=axis.orthogonal()*13.*a
 		var tip=p+axis*(112.+i%5*46.)*(1.-pow(1.-r,4.))
@@ -59,8 +60,12 @@ static func shatter(ui,base,age):
 		var q=p+dir*(18.+(85.+i*37%193)*r)+Vector2(0,295.*r*r-121.*r)
 		var d=Vector2.from_angle(i*1.31+r*(3.+i%4))*(10.+i%7*3.)*a
 		var w=d.orthogonal()*.52
-		ui.draw_colored_polygon([q-d,q-w,q+d],Color(edge,a))
-		ui.draw_colored_polygon([q-d,q+w,q+d],Color(glow,a))
-		ui.draw_colored_polygon([q-d,q+w,q],Color(light,a))
-		ui.draw_line(q-d,q+w,Color(Color.WHITE,a),1.6,true)
+		# Tiny shards near the end lose precision in full battlefield coordinates.
+		if d.length_squared()<.16:continue
+		ui.draw_set_transform(q)
+		ui.draw_colored_polygon([-d,-w,d],Color(edge,a))
+		ui.draw_colored_polygon([-d,w,d],Color(glow,a))
+		ui.draw_colored_polygon([-d,w,Vector2.ZERO],Color(light,a))
+		ui.draw_line(-d,w,Color(Color.WHITE,a),1.6,true)
+		ui.draw_set_transform(Vector2.ZERO)
 	if r<.38:ui.draw_circle(p,55.*(1.-r/.38),Color(Color.WHITE,a),true,-1,true)

@@ -3,7 +3,7 @@ extends Node
 # Every clip is played at its original pitch and speed.
 # All pointer and keyboard actions share one UI click; battle cues keep their own clips.
 # [gain in dB, minimum real time between triggers in ms, channel group]
-enum { FIELD, CUE, UI }
+enum { FIELD, CUE, UI, SKILL }
 const BANK={
 	"click":[-9,55,UI],
 	"tick":[-10,250,CUE], "start":[-6,350,CUE], "pay":[-7,120,CUE],
@@ -19,11 +19,15 @@ const BANK={
 	"splash":[-16,250,FIELD], "heal":[-16,750,FIELD], "tusk":[-12,275,FIELD],
 	"stomp":[-12,560,FIELD], "cannon":[-11,340,FIELD], "burst":[-12,325,FIELD],
 	"siege":[-13,340,FIELD],
+	"scurry":[-17,685,SKILL], "frost_lance":[-13,335,SKILL],
+	"volley":[-13,385,SKILL], "shade_cut":[-15,440,SKILL],
+	"lily_bloom":[-15,820,SKILL], "glacier_quake":[-15,785,SKILL],
+	"battering":[-13,470,SKILL],
 }
 const VARIANTS={"tick":3,"grass":3,"step":3,"blade":2,"paw":2}
 const HIT=["shield","blade","spark","slam","paw","thrust","pierce","knife","splash","tusk","bite"]
 const BATTLE=preload("res://scripts/battle.gd")
-var pools=[[],[],[]]
+var pools=[[],[],[],[]]
 var clips={}
 var next_allowed={}
 var sequence={}
@@ -44,10 +48,11 @@ func _ready():
 			var clip=load("res://audio/"+key+suffix+".wav") as AudioStreamWAV
 			variations.append(clip)
 		clips[key]=variations
-	for group in [FIELD,CUE,UI]:
-		for i in [9,6,3][group]:
+	# Reserve a small, bounded pool for skills when every ordinary hit voice is in use.
+	for group in [FIELD,CUE,UI,SKILL]:
+		for i in [9,6,3,4][group]:
 			var player=AudioStreamPlayer.new()
-			player.bus="Battle" if group==FIELD else "Effects"
+			player.bus="Battle" if group==FIELD or group==SKILL else "Effects"
 			add_child(player)
 			pools[group].append(player)
 
@@ -74,7 +79,7 @@ func stop_all():
 
 func freeze(value:bool):
 	frozen=value
-	for group in [FIELD,CUE]:
+	for group in [FIELD,CUE,SKILL]:
 		for player in pools[group]:
 			if player.playing or player.stream_paused:
 				player.stream_paused=value
@@ -83,7 +88,7 @@ func play(key:String, gain:=0.0, start:=0.):
 	if not enabled:return
 	var spec=BANK[key]
 	var group=spec[2]
-	if frozen and group in [FIELD,CUE]:return
+	if frozen and group!=UI:return
 	var now=Time.get_ticks_msec()
 	var gate=key
 	if key in ["rally","evolve"] and gain<0.:
@@ -136,12 +141,22 @@ func battle_event(kind,s,other,camera:float):
 		"hit":
 			if s.type==9 and s.strike%3==0:return # stomp has its own event
 			var key="bash" if s.type==0 and s.shield_bash else HIT[s.type]
-			if s.ranged and other.type==0:key="block"
+			if s.type==4 and s.surround>0:key="scurry"
+			elif s.type==5 and other.type in [3,9]:key="frost_lance"
+			elif s.ranged and other.type==0:key="block"
 			at(key,other.x,camera)
 		"cannon":at("cannon",BATTLE.GATE if s.team else BATTLE.WORLD-BATTLE.GATE,camera)
 		"defend":at("burst",s.x,camera)
 		"siege":
 			if s.team:play("warning")
-			at("siege",BATTLE.GATE if s.team else BATTLE.WORLD-BATTLE.GATE,camera)
-		"fall","dash","blink","arrow","seed","bolt","heal","chain","stomp":
+			at("battering" if s.type==9 else "siege",BATTLE.GATE if s.team else BATTLE.WORLD-BATTLE.GATE,camera)
+		"arrow":
+			# All three launches arrive in one tick. The single take has 105 ms spacing.
+			at("volley" if other and s.strike%4==0 else "arrow",s.x,camera)
+		"heal":
+			# This event uses (patient, healer); a wolf's self-heal retains the old cue.
+			at("lily_bloom" if other and other.type==8 else "heal",s.x,camera)
+		"blink":at("shade_cut",s.x,camera)
+		"stomp":at("glacier_quake",s.x,camera)
+		"fall","dash","seed","bolt","chain":
 			at(kind,s.x,camera)

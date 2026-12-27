@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
+uniform bool painted = false;
 uniform bool locked = false;
 uniform float focus = 0.0;
 void fragment(){
@@ -7,6 +8,10 @@ void fragment(){
 	if(locked) {
 		float l=dot(c,vec3(.30,.59,.11));
 		c=mix(vec3(l)*vec3(1.,.92,.79),c,.26)*.79;
+	}
+	if (painted) {
+		float l=dot(c,vec3(.30,.59,.11));
+		c=mix(vec3(l),c,.77)*vec3(.89,.88,.85)+vec3(.079,.071,.059);
 	}
 	vec2 q=abs(UV-.5)-vec2(.46,.463);
 	float rim=length(max(q,0.))-.036;

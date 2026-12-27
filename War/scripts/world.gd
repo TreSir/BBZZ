@@ -29,7 +29,7 @@ func point(i):
 	return Vector2(290+i*STRIDE,519 if i%2==0 else 285)
 
 func limit():
-	return maxf(0.,point(count+Regions.FUTURE.size()-1).x-1300.)
+	return maxf(0.,point(count-1).x-1300.)
 
 func enter(t,index):
 	count=Regions.ROUTES.size()*ceili((Tower.chapter(t.unlocked)+1.)/Regions.ROUTES.size())
@@ -78,7 +78,7 @@ func update(ui,dt):
 	clock+=dt
 	if not tracking:pan=lerpf(pan,target,1.-exp(-dt*11.))
 	sea.material.set_shader_parameter("shift",pan)
-	for i in range(maxi(0,int(pan/STRIDE)-1),mini(count+Regions.FUTURE.size(),int(pan/STRIDE)+5)):
+	for i in range(maxi(0,int(pan/STRIDE)-1),mini(count,int(pan/STRIDE)+5)):
 		var pos=point(i)-Vector2(pan,0)
 		var hot=Rect2(pos-Vector2(193,128),Vector2(386,330)).has_point(ui.mouse)
 		zoom[i]=move_toward(zoom.get(i,0.),1. if hot and not tracking else 0.,dt*6.)
@@ -92,10 +92,34 @@ func wake(ui,p,w):
 		ui.draw_arc(Vector2.ZERO,w+phase*38.,PI+arc*.4,TAU-.45,42,Color("78f3ea",.49*sin(phase*PI)),3.,true)
 	ui.draw_set_transform(Vector2.ZERO)
 
+# Island-local weather travels with the painted island and the camera.
+func weather(ui,index:int,r:Rect2):
+	if not ui.game.land.ambience:return
+	var kind=index%4
+	for i in 18:
+		var t=fposmod(clock*(.16+.027*(i%4))+i*.618,1.)
+		var x=.5+sin(i*4.31)*.36
+		var y=.06+.66*t
+		var a=sin(PI*t)
+		var v=Vector2.from_angle(clock*2.3+i)*(1.9+i%3)
+		match kind:
+			0:
+				var p=r.position+r.size*Vector2(x-.06*t,y)
+				ui.draw_circle(p,1.5+i%3,Color("ffffff",a*.85),true,-1,true)
+			1:
+				var p=r.position+r.size*Vector2(.90-x*.84+.04*cos(i+clock*2.),y)
+				ui.draw_line(p-v,p+v,Color("ffcee5",a),3.,true)
+			2:
+				var p=r.position+r.size*Vector2(.59+.27*(x-.5)+.05*t,.4-.44*t)
+				ui.draw_line(p,p+Vector2(1.,4.),Color("ffca68",a),1.8,true)
+			3:
+				var p=r.position+r.size*Vector2(x,.79-.67*t)
+				ui.draw_line(p-Vector2(0,6),p+Vector2(0,6),Color("fff9ba",a),1.4,true)
+				ui.draw_line(p-Vector2(3,0),p+Vector2(3,0),Color("fff9ba",a),1.4,true)
+
 func islands(ui,t,i):
-	var future=i>=count
-	var route=Regions.FUTURE[i-count] if future else Regions.region(i)
-	var open=not future and t.can_play(i*Tower.STAGES.size()+1)
+	var route=Regions.region(i)
+	var open=t.can_play(i*Tower.STAGES.size()+1)
 	var current=i==Tower.chapter(t.unlocked)
 	var z=smoothstep(0.,1.,zoom.get(i,0.))
 	var p=point(i)-Vector2(pan,0)
@@ -117,6 +141,7 @@ func islands(ui,t,i):
 	var center=p-Vector2(0,8*z+sin(clock*1.5+i)*3-63.*rise)
 	var tile=Rect2(center-size*.5,size)
 	ui.draw_texture_rect_region(Regions.SHEET,tile,route.sprite,Color.WHITE if open else Color(.75,.78,.83))
+	weather(ui,i,tile)
 	if current:ui.expedition.banner(ui,p+Vector2(-128,4+72.*rise),clock)
 	p.y+=roundf(40.*motion.settle(delay+.05,.31))
 	var tag=Rect2(p.x-149,p.y+116,298,63)
@@ -131,7 +156,7 @@ func islands(ui,t,i):
 		ui.tack(Vector2(tag.end.x-20,mark.y))
 		ui.boxes["region_%d"%i]=Rect2(p-Vector2(193,135),Vector2(386,327))
 	var passed=clampi(t.unlocked-1-i*Tower.STAGES.size(),0,Tower.STAGES.size())
-	var line="尚未开放" if future else ("已通关  %d / %d"%[passed,Tower.STAGES.size()] if open else "通关第 %d 关解锁"%(i*Tower.STAGES.size()))
+	var line=("已通关  %d / %d"%[passed,Tower.STAGES.size()] if open else "通关第 %d 关解锁"%(i*Tower.STAGES.size()))
 	ui.label(p.x,tag.end.y+35,line,21,ui.LIGHT,true,true,5)
 
 func paint(ui):
@@ -143,7 +168,7 @@ func paint(ui):
 		var col=Color("bdffff",.23+.15*k)
 		ui.draw_polyline([p+Vector2(-16,1),p+Vector2(-7,-3),p+Vector2(1,0),p+Vector2(8,-3),p+Vector2(17,1)],col,2.4,true)
 	var first=maxi(0,int(pan/STRIDE)-1)
-	var end=mini(count+Regions.FUTURE.size(),int(pan/STRIDE)+5)
+	var end=mini(count,int(pan/STRIDE)+5)
 	for i in range(first,end-1):
 		var a=point(i)-Vector2(pan,-54)
 		var b=point(i+1)-Vector2(pan,-54)

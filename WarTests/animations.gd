@@ -52,7 +52,7 @@ func test():
 	await process_frame
 	await RenderingServer.frame_post_draw
 	expect(ui.displayed==-1,"hide showcase during battle")
-	for id in [0,1,3]:
+	for id in [0,1,3]+Poses.COMPANY.keys():
 		for team in 2:
 			check_actor(id,team)
 	for id in [2,10]:
@@ -74,13 +74,19 @@ func check_actor(id,team):
 	s.y=525.
 	game.spawn(s)
 	var actor=game.sprites[s.id]
-	expect(actor.art.texture.get_size()==Vector2(Poses.CELL)*Vector2(Poses.COLS,Poses.ROWS),"sheet size")
+	var cell=Poses.COMPANY[id].cell if Poses.COMPANY.has(id) else Poses.CELL
+	expect(actor.art.texture.get_size()==Vector2(cell)*Vector2(Poses.columns(id),Poses.ROWS),"sheet size")
 	expect(actor.art.frame<Poses.WALK and actor.body.scale.x==s.dir,"idle and direction")
 	s.walk=true
 	s.step=1.6
 	actor.sync(.04,false)
 	expect(actor.shadow.frame==actor.art.frame and actor.shadow.z_index<actor.z_index,"moving shadow")
 	expect(actor.art.frame>=Poses.WALK and actor.art.frame<Poses.ATTACK,"move")
+	if Poses.COMPANY.has(id):
+		s.previous_step=0.
+		s.step=actor.stride_length*.057*.25
+		actor.present(.5)
+		expect(actor.art.frame==Poses.WALK+2 and actor.shadow.frame==actor.art.frame,"interpolated stride")
 	s.walk=false
 	s.hp-=8
 	actor.sync(.04,false)
@@ -91,19 +97,33 @@ func check_actor(id,team):
 	expect(actor.art.frame==Poses.ATTACK+(10 if id==3 else 15),"hit marker")
 	if id==0:s.shield_bash=true
 	elif id==1:game.on_event("dash",s,null,0)
+	elif id==8:
+		s.action=0.
+		s.prayer=2.71
+	elif id>=4:s.special_attack=true
 	else:
 		s.action=0.
 		s.evo=1
 	actor.sync(.06,false)
-	expect(actor.art.frame>=Poses.SPECIAL,"special")
+	expect(actor.art.frame>=Poses.SPECIAL and actor.art.frame<Poses.END,"special")
+	if id==9:
+		s.special_attack=false
+		s.siege_attack=true
+		actor.sync(.04,false)
+		expect(actor.art.frame==Poses.END+16 and actor.shadow.frame==actor.art.frame,"gate ram at impact")
+		s.siege_attack=false
 	actor.fall()
 	actor.fade(.75)
 	expect(actor.shadow.frame==actor.art.frame,"falling shadow")
-	expect(actor.art.frame>=Poses.FALL and actor.art.frame<Poses.SPECIAL and actor.modulate.a>0,"fall")
+	expect(actor.art.frame>=Poses.FALL and actor.art.frame<Poses.FALL+7 and actor.art.material==actor.defeat.dissolve,"death avoids rigid roll")
+	expect(actor.shadow.self_modulate.a==0. and actor.self_modulate.a==0.,"death clears ground shadow")
 	actor.recycle()
+	s.prayer=0.
+	s.special_attack=false
 	s.evo=0
 	s.action=0.
 	actor.reuse(s)
+	expect(actor.art.material==actor.materials[0] and not actor.defeat.visible and actor.body.position==Vector2.ZERO and actor.body.visible,"reset dissolve")
 	expect(actor.art.frame<Poses.WALK and actor.modulate.a==1. and actor.bar.visible and not actor.dashing,"clean pooled state")
 
 
@@ -141,7 +161,7 @@ func check_rig(id,team):
 	expect(actor.animator.assigned_animation=="hurt","rig flinch")
 	actor.fall()
 	actor.fade(.84)
-	expect(actor.animator.assigned_animation=="fall" and actor.modulate.a<1.,"rig fall")
+	expect(actor.animator.assigned_animation=="fall" and not actor.body.visible and actor.defeat.visible,"rig dissolved with trailing shards")
 	game.recycle(actor)
 	s.age=0.
 	game.spawn(s)

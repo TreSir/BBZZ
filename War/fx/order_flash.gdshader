@@ -6,6 +6,7 @@ uniform float hover;
 uniform float charge;
 uniform float phase;
 uniform bool held;
+uniform vec3 accent : source_color;
 
 void fragment() {
 	vec2 p=UV*(card_size+vec2(36.,86.))-vec2(18.,68.);
@@ -14,8 +15,8 @@ void fragment() {
 	float burst=1.-smoothstep(.04,.38,age);
 	float rim=exp(-abs(d)*.27);
 	float fire=held ? .65+.24*sin(phase*13.) : burst;
-	vec3 rgb=mix(vec3(.08,.75,.74),vec3(1.,.55,.08),max(fire,burst));
-	rgb*=rim*(.7*hover+fire+.8*burst);
+	vec3 rgb=mix(accent,vec3(1.,.55,.08),max(fire,burst));
+	rgb*=rim*(.47*hover+.78*fire+.59*burst);
 	float band=(p.y+.49*p.x)/card_size.y+age*4.4-1.45;
 	rgb+=vec3(1.,.84,.44)*burst*(.12+.52*exp(-48.*band*band))*(1.-smoothstep(-2.,0.,d));
 	if (held) {

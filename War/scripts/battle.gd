@@ -62,48 +62,51 @@ const BOTTOM=701.
 class Soldier:
 	var team:int
 	var type:int
-	var ranged=false
+	var ranged:=false
 	var id:int
 	var row:int
 	var x:float
 	var hp:float
 	var cap:float
-	var cd=0.0
-	var wind=0.0
-	var target
-	var action=0.0
-	var step=0.0
-	var walk=false
-	var pass_y=-1.
-	var pass_until=-INF
-	var retry_at=0
-	var stun=0.0
-	var strike=0
-	var shield_bash=false
-	var evo=0
-	var leap=true
+	var cd:=0.0
+	var wind:=0.0
+	var target:WeakRef
+	var action:=0.0
+	var step:=0.0
+	var previous_step:=0.0
+	var walk:=false
+	var pass_y:=-1.
+	var pass_until:=-INF
+	var retry_at:=0
+	var stun:=0.0
+	var strike:=0
+	var shield_bash:=false
+	var evo:=0
+	var leap:=true
 	var dir:int
-	var dead=false
-	var flash=0.0
+	var dead:=false
+	var flash:=0.0
 	var y:float
-	var pending=false
-	var age=0.
-	var assists={}
-	var credit=0
-	var buff=0.
-	var barrier=0.
-	var barrier_max=0.
-	var barrier_time=0.
-	var barrier_flash=0.
-	var renew_time=0.
-	var focus
-	var scan=0.
-	var prayer=0.
-	var treated=-10.
-	var surround=0
-	var lock
-	var previous=Vector2.ZERO
-	var strength=1.
+	var pending:=false
+	var special_attack:=false
+	var siege_attack:=false
+	var age:=0.
+	var assists:={}
+	var credit:=0
+	var buff:=0.
+	var barrier:=0.
+	var barrier_max:=0.
+	var barrier_time:=0.
+	var barrier_flash:=0.
+	var renew_time:=0.
+	var focus:WeakRef
+	var scan:=0.
+	var prayer:=0.
+	var treated:=-10.
+	var surround:=0
+	var lock:WeakRef
+	var previous:=Vector2.ZERO
+	var strength:=1.
 var wave=0
 var remaining=PERIOD
 var elapsed=0.
@@ -276,6 +279,11 @@ func hurt(s,amount,source,ranged=false):
 		event.emit("fall",s,source,0)
 	return amount
 
+func damage_crystal(s:Soldier,amount:int):
+	var enemy=1-s.team
+	towers[enemy]=maxi(0,towers[enemy]-amount)
+	event.emit("siege",s,null,amount)
+
 func impact(s:Soldier):
 	var target=s.target.get_ref() if s.target else null
 	if s.target and not target:return
@@ -284,8 +292,16 @@ func impact(s:Soldier):
 	var scale=s.strength*(1.22 if s.evo else 1.)
 	if target==null:
 		var dmg=roundi(data.siege*scale*(3 if s.type==9 else 1))
-		towers[enemy]=maxi(0,towers[enemy]-dmg)
-		event.emit("siege",s,null,dmg)
+		if s.type in [2,6,8]:
+			# A null bolt target means the far crystal. Siege never spends or
+			# advances a soldier combo, and a released shot survives its caster.
+			var distance=absf((GATE if s.team else WORLD-GATE)-s.x)
+			var travel=distance/700.+.08 if s.type==2 else distance/835.+.06
+			travel=ceilf(travel/STEP)*STEP
+			bolts.append([s,null,dmg,travel,false])
+			event.emit("bolt" if s.type==2 else ("arrow" if s.type==6 else "seed"),s,null,travel)
+		else:
+			damage_crystal(s,dmg)
 		return
 	if target.dead or absf(target.x-s.x)>data.reach+72:return
 	s.strike+=1
@@ -361,19 +377,19 @@ func heal(s:Soldier):
 		u.treated=elapsed
 		event.emit("heal",u,s,amount)
 
-func find_enemy(s:Soldier):
+func find_enemy(s:Soldier)->Soldier:
 	if s.lock:
 		var locked=s.lock.get_ref()
 		if locked and not locked.dead and absf(locked.x-s.x)<220.:return locked
 		s.lock=null
-	var best=INF
-	var target=null
-	var current=s.focus.get_ref() if s.focus else null
+	var best:=INF
+	var target:Soldier
+	var current:Soldier=s.focus.get_ref() if s.focus else null
 	for u:Soldier in team[1-s.team]:
 		if u.dead:continue
-		var dx=(u.x-s.x)*s.dir
+		var dx:=(u.x-s.x)*s.dir
 		if dx< -93. or dx>550.:continue
-		var score=absf(dx)+absf(s.y-u.y)*.62
+		var score:=absf(dx)+absf(s.y-u.y)*.62
 		if u==current:score-=12.
 		if s.type==10 and u.hp<=u.cap*.4 and absf(dx)<=UNITS[10].reach and absf(s.y-u.y)<64.:score-=140.
 		if score<best:
@@ -393,7 +409,7 @@ func find_enemy(s:Soldier):
 			s.y=target.y
 			s.lock=weakref(target)
 			event.emit("blink",s,target,0)
-	s.focus=weakref(target) if target else null
+	if current!=target or (not target and s.focus):s.focus=weakref(target) if target else null
 	s.scan=.10 if target else .24
 	return target
 
@@ -405,7 +421,7 @@ func choose_pass(s:Soldier,blocker:Soldier):
 	var can_down=down<=BOTTOM
 	for u:Soldier in allies_at(s.x):
 		if u==s or u.dead or u==blocker:continue
-		var dx=(u.x-s.x)*s.dir
+		var dx:=(u.x-s.x)*s.dir
 		if dx< -FOOT_X or dx>FOOT_X+26.:continue
 		if u.ranged and not s.ranged:continue
 		var y=u.pass_y if u.pass_y>=0. else u.y
@@ -419,15 +435,15 @@ func choose_pass(s:Soldier,blocker:Soldier):
 
 func march(s:Soldier,step_x:float,dt:float,victim:Soldier):
 	var blocker:Soldier
-	var travel=step_x
+	var travel:=step_x
 	for u:Soldier in allies_at(s.x):
 		if u==s or u.dead or absf(u.y-s.y)>=FOOT_Y:continue
 		if u.ranged and not s.ranged:continue
-		var dx=(u.x-s.x)*s.dir
+		var dx:=(u.x-s.x)*s.dir
 		if dx<0. or (dx==0. and u.id>s.id) or dx>=FOOT_X+travel:continue
 		# The oval footprint lets a diagonal neighbour clear the corner.
-		var lateral=(u.y-s.y)/FOOT_Y
-		var room=dx-FOOT_X*sqrt(1.-lateral*lateral)
+		var lateral:=(u.y-s.y)/FOOT_Y
+		var room:=dx-FOOT_X*sqrt(1.-lateral*lateral)
 		if room<travel:
 			travel=maxf(room,0.)
 			blocker=u
@@ -435,14 +451,14 @@ func march(s:Soldier,step_x:float,dt:float,victim:Soldier):
 	if blocker and travel<.1 and s.pass_y<0. and ticks>=s.retry_at:
 		s.retry_at=ticks+8
 		choose_pass(s,blocker)
-	var y0=s.y
+	var y0:=s.y
 	if s.pass_y>=0.:
 		s.y=move_toward(s.y,s.pass_y,dt*84.)
 		if s.y==s.pass_y:s.pass_y=-1.
 	elif not blocker and victim and s.dir*s.x>=s.pass_until and UNITS[s.type].reach<200 and absf(victim.x-s.x)<245. and absf(victim.y-s.y)>56.:
 		s.y=move_toward(s.y,victim.y,dt*58.)
 	s.x+=s.dir*travel
-	var stride=maxf(travel,absf(s.y-y0))
+	var stride:=maxf(travel,absf(s.y-y0))
 	if stride>.1:
 		s.step+=stride*.057
 		s.walk=true
@@ -478,8 +494,8 @@ func update_soldier(s:Soldier,dt:float):
 			if u!=s and u.type==4 and not u.dead and absf(u.x-s.x)<124. and absf(u.y-s.y)<108.:
 				s.surround+=1
 				if s.surround==6:break
-	var pace=(1.35 if s.buff>0 else 1.)*(1.15 if s.evo else 1.)
-	var tick=dt*pace
+	var pace:=(1.35 if s.buff>0 else 1.)*(1.15 if s.evo else 1.)
+	var tick:=dt*pace
 	s.cd-=tick*(1.+.05*s.surround)
 	s.action=maxf(0,s.action-tick)
 	if s.pending:
@@ -491,7 +507,7 @@ func update_soldier(s:Soldier,dt:float):
 		return
 	var fort_dist=WORLD-GATE-s.x if not s.team else s.x-GATE
 	s.scan-=dt
-	var victim=s.focus.get_ref() if s.focus else null
+	var victim:Soldier=s.focus.get_ref() if s.focus else null
 	if s.scan<=0 or (s.focus and (not victim or victim.dead)):
 		victim=find_enemy(s)
 	var distance=absf(victim.x-s.x) if victim else fort_dist
@@ -512,7 +528,16 @@ func update_soldier(s:Soldier,dt:float):
 			return
 		if s.cd<=0:
 			s.target=weakref(victim) if victim else null
-			if s.type==0:s.shield_bash=victim!=null and s.strike%3==2
+			# Keep the selected animation through impact, even off camera.
+			match s.type:
+				0:s.shield_bash=victim!=null and s.strike%3==2
+				4:s.special_attack=s.surround>0
+				5:s.special_attack=victim!=null and victim.type in [3,9]
+				6:s.special_attack=victim!=null and s.strike%4==3
+				7:s.special_attack=victim!=null and s.strike==0
+				9:
+					s.siege_attack=victim==null
+					s.special_attack=victim!=null and s.strike%3==2
 			s.wind=data.wind
 			s.pending=true
 			s.action=data.wind*2.
@@ -525,7 +550,9 @@ func advance():
 	var dt=STEP
 	ticks+=1
 	for line in team:
-		for live:Soldier in line:live.previous=Vector2(live.x,live.y)
+		for live:Soldier in line:
+			live.previous=Vector2(live.x,live.y)
+			live.previous_step=live.step
 	elapsed=ticks*STEP
 	remaining=wave*PERIOD-elapsed
 	if elapsed>=TIME_LIMIT:
@@ -575,9 +602,11 @@ func advance():
 	for i in range(bolts.size()-1,-1,-1):
 		var shot=bolts[i]
 		shot[3]-=dt
-		if shot[3]<=0:
+		if shot[3]<=.000001:
 			var target=shot[1]
-			if not target.dead:
+			if target==null:
+				damage_crystal(shot[0],shot[2])
+			elif not target.dead:
 				var dealt=hurt(target,shot[2],shot[0],true)
 				event.emit("hit",shot[0],target,roundi(dealt))
 				if shot[4]:

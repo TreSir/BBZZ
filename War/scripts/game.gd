@@ -3,7 +3,6 @@ const Battle=preload("res://scripts/battle.gd")
 const Actor=preload("res://scripts/soldier.gd")
 const UI=preload("res://scripts/ui.gd")
 const Tower=preload("res://scripts/tower.gd")
-const Impact=preload("res://scripts/impact_fx.gd")
 const Crystal=preload("res://scripts/skywing.gd")
 const Landscape=preload("res://scripts/landscape.gd")
 var battlefield=CanvasLayer.new()
@@ -16,10 +15,12 @@ var pending_unit=-1
 var show_fps=false
 var shake=true
 var stomp_time=-1.
+var strike_time=-1.
 var last_fps=0
 var frames=0
 var fps_clock=0.
 var fx_free=[]
+const Melee=preload("res://fx/skills/melee_field.gd")
 const Spell=preload("res://fx/skills/battle_spell.gd")
 var spells=[]
 var spell_pool=[]
@@ -34,6 +35,7 @@ const PAN=Battle.WORLD-Battle.VIEW
 var field=Node2D.new()
 var fx=Node2D.new()
 var ground_fx=Node2D.new()
+var warband=preload("res://fx/skills/warband_field.gd").new()
 var auras=preload("res://scripts/legion_fx.gd").new()
 var spell_lights=preload("res://scripts/spell_lights.gd").new()
 var ui=UI.new()
@@ -83,10 +85,15 @@ func _ready():
 	battlefield.layer=-1
 	add_child(battlefield)
 	battlefield.add_child(land)
+	# CanvasLayer breaks inherited filtering at the root.
+	field.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	land.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	fx.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	battlefield.add_child(field)
 	battlefield.add_child(fx)
 	fx.z_index=2000
 	fx.add_child(spell_lights)
+	fx.add_child(warband)
 	fx.add_child(auras)
 	auras.z_index=-300
 	fx.draw.connect(paint_fx)
@@ -176,6 +183,10 @@ func route(cmd:String):
 	if parts[0]!="save":pending_save=-1
 	if parts[0]!="slot":pending_unit=-1
 	match parts[0]:
+		"theme":
+			if screen!="modes" or settings_open or idx==ui.modes.theme_id:return
+			ui.modes.select_theme(idx)
+			save_audio()
 		"play","modes":
 			menu("modes")
 		"climb","world":
@@ -282,6 +293,7 @@ func apply_audio():
 func load_audio():
 	var cfg=ConfigFile.new()
 	if cfg.load(audio_path)==OK:
+		ui.modes.select_theme(int(cfg.get_value("display","mode_theme",1)))
 		shake=bool(cfg.get_value("display","shake",true))
 		land.set_ambience(bool(cfg.get_value("display","ambience",true)))
 		volume=clampi(int(cfg.get_value("audio","volume",100)),1,100)
@@ -292,6 +304,7 @@ func load_audio():
 
 func save_audio():
 	var cfg=ConfigFile.new()
+	cfg.set_value("display","mode_theme",ui.modes.theme_id)
 	cfg.set_value("display","shake",shake)
 	cfg.set_value("display","ambience",land.ambience)
 	cfg.set_value("audio","volume",volume)
@@ -381,6 +394,8 @@ func reset(audible:=true):
 	cam_now=0.
 	cam_display=0.
 	stomp_time=-1.
+	strike_time=-1.
+	visible_count=0
 	all_actors.clear()
 	land.reset_field(tower.level)
 	for o in sprites.values():recycle(o)
@@ -395,6 +410,7 @@ func reset(audible:=true):
 	b=Battle.new()
 	b.configure(tower.level,tower.roster,tower.equipped())
 	ui.orders.clear(b)
+	ui.legion.reset_motion()
 	b.rng.randomize()
 	b.event.connect(on_event)
 	result=false
@@ -406,6 +422,7 @@ func reset(audible:=true):
 	alert_time=0.
 	toast_limit=0.
 	rate=1
+	for snow in land.flakes:snow.speed_scale=1.
 	follow=true
 	drag=""
 	set_scroll(0.)
@@ -418,6 +435,7 @@ func note(msg):
 	ttl=1.65
 
 func recycle(o):
+	if ui.inspected_actor==o:ui.highlight(null)
 	var key=o.s.team*Battle.UNITS.size()+o.s.type
 	if not pool.has(key):pool[key]=[]
 	if pool[key].size()>=40:
@@ -488,7 +506,7 @@ func set_battle_paused(frozen:bool):
 	ttl=0.
 	ui.clear_hover()
 	sfx.freeze(frozen)
-	for snow in land.flakes:snow.speed_scale=0. if frozen else 1.
+	for snow in land.flakes:snow.speed_scale=0. if frozen else float(rate)
 	ui.queue_redraw()
 
 func handle(cmd):
@@ -514,6 +532,7 @@ func handle(cmd):
 	if pause:return
 	if cmd=="speed":
 		rate=3-rate
+		for snow in land.flakes:snow.speed_scale=float(rate)
 		sound("click")
 	if not b.wave:return
 	match cmd:
@@ -522,7 +541,9 @@ func handle(cmd):
 			set_scroll(front())
 			sound("click")
 		"act":
-			if b.activate_legion_skill():
+			var activated=b.activate_legion_skill()
+			ui.legion.press(activated)
+			if activated:
 				sound(Battle.LEGION_SKILLS[b.legion_skill].sound)
 				note(Battle.LEGION_SKILLS[b.legion_skill].name+"  ·  已发动")
 			else:
@@ -542,10 +563,18 @@ func show_camera(x:float):
 	var kick=0.
 	if shake and not result and age>=0. and age<.21:
 		kick=5.5*sin(age*76.)*pow(1.-age/.21,2.)
+	elif shake and not result:
+		var t=(seconds+accumulator-strike_time)/.13
+		if t>=0. and t<1.:kick=2.5*sin(t*TAU)*pow(1.-t,2.)
 	field.position=Vector2(-x,kick)
 	fx.position=field.position
 	land.road.position.y=kick
 	land.pan(x)
+	# Sample after camera interpolation so the fracture field stays on the unit.
+	for item in fallen:
+		var actor:Actor=item[0]
+		actor.visible=actor.position.x>=x-210. and actor.position.x<x+1810.
+		if actor.visible:actor.fade((seconds+accumulator-item[1])/actor.fall_time)
 
 func front():
 	var lead=Battle.GATE
@@ -663,10 +692,10 @@ func on_event(kind,s,other,value):
 			spawn(s)
 		"fall":
 			all_actors.erase(sprites[s.id])
-			sprites[s.id].fall()
+			sprites[s.id].fall(other)
 			fallen.append([sprites[s.id],seconds])
 			sprites.erase(s.id)
-			add_fx("dust",s,null,.36)
+			add_fx("soil" if land.terrain in ["meadow","forge"] else "snow",s,null,.43)
 		"pay":
 			ui.orders.payday(b,value)
 		"evolve":
@@ -676,39 +705,69 @@ func on_event(kind,s,other,value):
 				note("小雪怪进化为狂暴雪怪！")
 				toast_limit=seconds+4.
 		"hit":
+			if shake and value>=50 and s.type in [3,9] and seconds-strike_time>.54 and absf(other.x-cam_display-800.)<760.:strike_time=seconds
+			if sprites.has(other.id):sprites[other.id].incoming=signf(other.x-s.x) if s.x!=other.x else -other.dir
 			if s.type==1 and sprites[s.id].dash_fx and sprites[s.id].dash_fx.visible and sprites[s.id].dashing:
 				sprites[s.id].dash_fx.landed(s,other,Battle.UNITS[other.type].size)
-			elif s.type==2:
-				for spell in spells:
-					if not spell.landed and spell.caster==s and spell.target==other:
-						spell.landed=true
-						spell.travel=seconds-spell.born
-						break
-			else:add_fx("strike",other,s,.27,value)
-			if s.type==0 and s.shield_bash:add_fx("bash",s,other,.29)
-			if s.type==3:add_fx("slam",other,s,.48,s.evo)
-		"rend":add_fx("rend",other,s,.26)
+			elif s.type==2:land_spell(s,other)
+			elif s.type>=4 and s.type<=9:warband.hit(s,other,value)
+			elif s.type==3:
+				melee_hit("fury" if s.evo else "frost",other,s.dir,.68 if s.evo else .61,value,true)
+			elif s.type==0 and s.shield_bash:melee_hit("bash",other,s.dir,.43,value)
+			elif s.type==10:melee_hit("bite",other,s.dir,.24,value)
+			elif s.type==1:melee_hit("saber",other,s.dir,.29,value)
+			else:melee_hit("strike",other,s.dir,.26,value)
+			# Only ranged soldier hits receive the goat's passive damage reduction.
+			if other.type==0 and s.type in [2,6,8] and not other.dead:
+				melee_hit("parry",other,other.dir,.30,0)
+		"rend":melee_hit("rend",other,s.dir,.42,0)
 		"bolt":cast_spell(s,other,value)
 		"arrow","seed":
-			add_fx(kind,s,other,value)
-		"heal":add_fx(kind,s,null,.47)
+			var aim=Vector2.ZERO if other else land.towers[1-s.team].aim(3.+seconds+value,s.id)
+			warband.projectile(s,other,value,aim)
+		"heal":
+			if other and other.type==8:
+				warband.add("bloom",Vector2(other.x,other.y),Vector2.ZERO,other.dir,.83,0,Battle.UNITS[s.type].size,s)
+			elif s.type==10 and s==other:add_fx("drain",s,s,.53)
+			else:add_fx(kind,s,null,.47)
 		"stomp":
 			if absf(other.x-cam_display-800.)<980.:
-				fx_push(kind,Vector2(other.x,other.y),null,.57,0,s.dir)
+				warband.add(kind,Vector2(s.x,s.y),Vector2(other.x,other.y),s.dir,.65)
 				if shake and seconds-stomp_time>.42:stomp_time=seconds
-		"blink":add_fx(kind,s,null,.35)
+		"blink":warband.add(kind,s.previous,Vector2(s.x,s.y),s.dir,.45)
 		"cannon":
 			var origin=land.towers[1-s.team].fire(3.+seconds-Battle.STEP)
 			fx_push(kind,origin,s,value,s.team,-s.dir)
 		"chain":cast_spell(s,other,0.,value)
 		"siege":
 			if s.team:alert_time=2.2
-			add_fx(kind,s,null,.34,value)
+			crystal_contact(s,value)
 		"defend":add_fx("guard",s,null,.24)
 		"boost":
 			if s.team==1 and s.id%3==0:add_fx(kind,s,null,.65,value)
 		"dash":
 			sprites[s.id].launch_dash(other)
+
+func crystal_contact(s:Battle.Soldier,power:int):
+	var base=land.towers[1-s.team]
+	var point=base.aim(3.+seconds,s.id) if s.type in [2,6,8] else base.base_contact(s)
+	if s.type==2:
+		land_spell(s,null)
+	elif s.type>=4 and s.type<=9:
+		warband.crystal_hit(s,point,power)
+	elif s.type==3:
+		# The snow beast's strike contains a floor pass below its fist.
+		melee_at("fury" if s.evo else "frost",point+Vector2(0,36),s.dir,.68 if s.evo else .61,power)
+	elif s.type==1:melee_at("saber",point,s.dir,.29,power)
+	elif s.type==10:melee_at("bite",point,s.dir,.24,power)
+	else:melee_at("strike",point,s.dir,.26,power)
+
+func land_spell(s,target):
+	for spell in spells:
+		if not spell.landed and spell.caster==s and spell.target==target:
+			spell.landed=true
+			spell.travel=seconds-spell.born
+			break
 
 func cast_spell(s,target,duration,index=0):
 	if spells.size()>=120:return
@@ -718,7 +777,10 @@ func cast_spell(s,target,duration,index=0):
 		fx.add_child(spell)
 		spell.z_index=-350
 	else:spell=spell_pool.pop_back()
-	spell.start(s,target,duration,seconds,index)
+	spell.crowded=all_actors.size()>80
+	spell.dense=spell.crowded and spells.size()>=6
+	var aim=Vector2.ZERO if target else land.towers[1-s.team].aim(3.+seconds+duration,s.id)
+	spell.start(s,target,duration,seconds,index,aim)
 	spells.append(spell)
 
 func recycle_spell(i):
@@ -729,31 +791,46 @@ func recycle_spell(i):
 	spell_pool.append(spell)
 
 func clear_spells():
+	warband.clear()
 	while not spells.is_empty():recycle_spell(spells.size()-1)
+
+func melee_hit(kind:String,victim:Battle.Soldier,dir:int,dur:float,power,ground:=false):
+	var point=Vector2(victim.x,victim.y)
+	if not ground:
+		point.y-=Battle.UNITS[victim.type].size*(1.2 if victim.evo else 1.)*.48
+		if kind=="bash":point+=Vector2(-19.*dir,-4.)
+		if kind=="parry":point.x+=12.*dir
+	melee_at(kind,point,dir,dur,power)
+
+func melee_at(kind:String,point:Vector2,dir:int,dur:float,power):
+	if effects.size()>=120 or absf(point.x-scroll-800.)>1250.:return
+	var size=Melee.size_for(kind,point,effects,all_actors.size()>90)
+	# b.advance emits the contact before this tick ages the pool.
+	fx_push(kind,point,null,dur,power,dir,size,Battle.STEP)
 
 func add_fx(kind,s,t,dur,v=0):
 	if effects.size()>=120 or absf(s.x-scroll-800.)>1250.:return
 	fx_push(kind,Vector2(s.x,s.y),t,dur,v,s.dir)
 
-func fx_push(kind,p,target,duration,value,dir):
-	var e=fx_free.pop_back() if not fx_free.is_empty() else [null,null,null,null,null,null,null]
+func fx_push(kind,p,target,duration,value,dir,size:=1.,delay:=0.):
+	var e=fx_free.pop_back() if not fx_free.is_empty() else [null,null,null,null,null,null,null,null]
 	e[0]=kind
 	e[1]=p
 	e[2]=target
-	e[3]=duration
+	e[3]=duration+delay
 	e[4]=duration
 	e[5]=value
 	e[6]=dir
+	e[7]=size
 	effects.append(e)
 
 func paint_ground():
-	for e in effects:
-		if e[0]!="stomp":continue
-		var u=clampf(1.-(e[3]-accumulator)/e[4],0.,1.)
-		Impact.stomp(ground_fx,e[1],u,land.spring)
+	warband.paint_pass(ground_fx,true,self)
+	Melee.ground(ground_fx,effects,accumulator,cam_display)
 
 func paint_fx():
 	spell_lights.begin()
+	warband.paint_pass(fx,false,self)
 	# The skill nodes draw their own projectiles. Follow them with the terrain lights.
 	for spell in spells:
 		if not spell.visible:continue
@@ -777,31 +854,10 @@ func paint_fx():
 				var target=Vector2(end.x,end.y-39)
 				var tip=Crystal.projectile(fx,p,target,u*e[4],e[4],v==1)
 				spell_lights.cast(tip,Crystal.BLUE if v else Crystal.RED,.65)
-			"arrow","seed":
-				var q=Vector2(end.x,end.y-39)
-				var start=p+Vector2(13*d,-47)
-				var tip=start.lerp(q,u)-Vector2(0,66*sin(PI*u))
-				var line=(q-start-Vector2(0,205*cos(PI*u))).normalized()
-				if k=="arrow":
-					fx.draw_line(tip-line*27,tip,Color("6e341d"),2.6,true)
-					fx.draw_colored_polygon([tip+line*7,tip-line*4+line.orthogonal()*4,tip-line*4-line.orthogonal()*4],Color("1a294e"))
-				else:
-					var c=Color("50f997")
-					spell_lights.cast(tip,c,.28)
-					var r=5.
-					fx.draw_line(tip-line*40,tip,Color(c,.65),r,true)
-					fx.draw_circle(tip,r*1.8,Color(c,.38))
-					fx.draw_circle(tip,r,c)
-					fx.draw_circle(tip,r*.58,Color.WHITE)
 			"heal":
 				p.y-=55+45*u
 				fx.draw_line(p-Vector2(11,0),p+Vector2(11,0),Color("29e183",a),6)
 				fx.draw_line(p-Vector2(0,11),p+Vector2(0,11),Color("29e183",a),6)
-			"stomp":Impact.debris(fx,p,u,land.spring)
-			"blink":
-				fx.draw_set_transform(p,0.,Vector2(1.,.4))
-				fx.draw_arc(Vector2.ZERO,18+u*66,0,TAU,36,Color("ad63ff",a),8.*a,true)
-				fx.draw_set_transform(Vector2.ZERO)
 			"bolt","chain":
 				var q=Vector2(end.x,end.y-51)
 				var from=p+Vector2(0,-51) if k=="chain" else p+Vector2(d*Actor.OWL.GEM.x,Actor.OWL.GEM.y)*(Battle.UNITS[2].size/Actor.OWL.HEIGHT)
@@ -818,44 +874,17 @@ func paint_fx():
 					Actor.OWL.spark(fx,tip,17.,Actor.OWL.PINK)
 					Actor.OWL.spark(fx,tip,12.,Color.WHITE)
 					Actor.OWL.spark(fx,tip+tail*26.,5.,Actor.OWL.STAR)
-			"bash":
-				var center=p+Vector2(d*31,-38)
-				var angle=0. if d>0 else PI
-				var radius=29.+32.*(1.-a*a)
-				fx.draw_arc(center,radius,angle-1.08,angle+1.08,22,Color("13bdb7",a*.85),10.*a,true)
-				fx.draw_arc(center,radius+2.,angle-.97,angle+.97,22,Color("fff6be",a),4.*a,true)
-				for j in 5:
-					var ray=Vector2.from_angle(angle+(j-2)*.46)
-					fx.draw_line(center+ray*radius,center+ray*(radius+15.*a),Color("ffcd61",a),3.*a,true)
-			"rend":
-				for j in 3:
-					var c=p+Vector2((j-1)*12,-48)
-					var trail=Vector2(d*25,-38)
-					fx.draw_line(c-trail*u,c+trail*a,Color("20385c",a),6.*a,true)
-					fx.draw_line(c-trail*u,c+trail*a,Color("59ffff",a),3.*a,true)
-			"slam":
-				for j in 7:
-					var q=p+Vector2((j-3)*(12+u*17),0)
-					var tall=sin(u*PI)*(36+23*(j%2))
-					if tall>1:
-						var apex=q+Vector2((j-3)*9,-tall)
-						fx.draw_colored_polygon([q-Vector2(10,0),q+Vector2(10,0),apex],Color(col,a))
-						fx.draw_line(q,apex,Color(Color.WHITE,a),2)
+			"frost","fury","bash","parry","rend","bite","saber","strike","guard","snow","soil","drain":
+				Melee.front(self,k,p,u,d,v,end,e[7])
 			"evolve":spell_lights.cast(p-Vector2(0,52),col,a*.68)
 			"boost":
 				fx.draw_arc(p-Vector2(0,52),18+86*u,0,TAU,54,Color("ffca49",a),3*a,true)
-			"strike","siege","guard","dust":
-				if k=="siege":p.x=Battle.WORLD-Battle.GATE if d>0 else Battle.GATE
-				p.y-=48
-				for j in 7:
-					var r=Vector2.from_angle(j*.898)
-					fx.draw_line(p+r*(5+24*u),p+r*(15+32*u),Color("ffdc6a" if k!="dust" else "ffffff",a),4*a,true)
-				if v>=56 and k!="siege":ui.number(fx,p+Vector2(-22,-36-32*u),str(v),a)
 	spell_lights.finish()
 
 func tick():
 	if result:return
 	seconds+=Battle.STEP
+	warband.advance(Battle.STEP)
 	alert_time-=Battle.STEP
 	b.advance()
 	if b.won>=0:
@@ -878,7 +907,6 @@ func tick():
 		if progress>=1.:
 			recycle(fallen[i][0])
 			fallen.remove_at(i)
-		else:fallen[i][0].fade(progress)
 	for i in range(effects.size()-1,-1,-1):
 		effects[i][3]-=Battle.STEP
 		if effects[i][3]<=0:
@@ -892,11 +920,43 @@ func tick():
 	cam_now=scroll
 	land.interact(b,seconds)
 
+# Prioritize critical / newly hit units. Resolve overlap in small screen cells
+# without changing the soldier, hitbox, or the lifetime of its status effect.
+var bar_groups=[[],[],[],[],[]]
+var occupied_bars={}
+func arrange_bars():
+	occupied_bars.clear()
+	for rank in range(4,0,-1):
+		for o:Actor in bar_groups[rank]:
+			var top=o.position+Vector2(0.,o.bar_y())
+			var cell=Vector2i(floori(top.x/48.),floori(top.y/13.))
+			var covered=false
+			for x in range(cell.x-1,cell.x+2):
+				for y in range(cell.y-1,cell.y+2):
+					var other=occupied_bars.get(Vector2i(x,y))
+					if other!=null and absf(other.x-top.x)<47. and absf(other.y-top.y)<12.:
+						covered=true
+						break
+				if covered:break
+			if not covered:occupied_bars[cell]=top
+			o.crowded_out=covered
+			o.bar.visible=not covered or o.inspected
+		bar_groups[rank].clear()
+
+var visible_count:=0
 func render_units(dt):
+	var density=smoothstep(32.,100.,float(visible_count))
+	visible_count=0
 	for o:Actor in all_actors:
 		var visible_now=o.s.x>=scroll-164 and o.s.x<scroll+1764
 		if o.visible!=visible_now:o.visible=visible_now
-		if visible_now:o.sync(dt,o.s.buff>0)
+		if visible_now:
+			visible_count+=1
+			o.set_density(density)
+			o.sync(dt,o.s.buff>0)
+			if o.priority:bar_groups[o.priority].append(o)
+			if o.dash_fx:o.dash_fx.crowded=all_actors.size()>90
+	arrange_bars()
 	if not result:sfx.march(all_actors,cam_display,land.spring)
 	ui.queue_redraw()
 
@@ -961,7 +1021,7 @@ func _process(delta):
 		auras.update(all_actors)
 		for i in range(spells.size()-1,-1,-1):
 			if not spells[i].update(seconds+accumulator,cam_display,sprites):recycle_spell(i)
-		if not effects.is_empty() or advanced>0:
+		if not effects.is_empty() or not warband.active.is_empty() or advanced>0:
 			fx.queue_redraw()
 			ground_fx.queue_redraw()
 	else:ui.queue_redraw()

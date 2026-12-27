@@ -104,6 +104,7 @@ func paint(ui,b):
 			node.material.set_shader_parameter("age",minf(age[slot],1.))
 			node.material.set_shader_parameter("hover",zoom[slot])
 			node.material.set_shader_parameter("phase",clock)
+			node.material.set_shader_parameter("accent",ui.accent(b.allowed[slot]) if slot<b.allowed.size() else ui.AQUA)
 			node.material.set_shader_parameter("held",down and b.affordable(0,b.selected[0]))
 			node.material.set_shader_parameter("charge",1.-b.cooldown[0]/b.repeat_span)
 

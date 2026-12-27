@@ -25,7 +25,7 @@ func _draw():
 	keycap("chain",Rect2(24,794,304,76),"星羽法师 · 连锁闪电",stage.mode==0,2)
 	keycap("rage",Rect2(332,794,304,76),"小雪怪 · 狂暴进化",stage.mode==1,3)
 	keycap("dash",Rect2(640,794,304,76),"狐面剑士 · 影袭",stage.mode==2,1)
-	keycap("season",Rect2(964,799,103,66),"春野" if stage.spring else "雪岭")
+	keycap("season",Rect2(964,799,103,66),stage.land.backdrop_label())
 	keycap("cycle",Rect2(1071,799,150,66),"自动轮播" if stage.cycle else "单招循环",stage.cycle)
 	keycap("speed",Rect2(1225,799,110,66),"0.35×" if stage.slow else "1×",stage.slow)
 	keycap("pause",Rect2(1339,799,107,66),"继续" if stage.paused else "暂停",stage.paused)

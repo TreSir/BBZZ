@@ -58,6 +58,8 @@ func begin(game,cmd):
 	reveal=.39 if style==OCEAN else .35
 	if style==BATTLE:
 		material=battle_material
+		var dye={"snow":"375b91","meadow":"216756","forge":"9c3027","aerie":"5268a3"}
+		material.set_shader_parameter("lining",Color(dye[game.Tower.terrain_key(game.tower.level)]))
 		material.set_shader_parameter("style",style)
 		material.set_shader_parameter("progress",0.)
 		material.set_shader_parameter("seal",0.)

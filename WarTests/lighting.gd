@@ -29,7 +29,7 @@ func test():
 	game.check=true
 	game.music.stop()
 	game.set_process_input(false)
-	for level in [1,8]:
+	for level in [1,8,13,19]:
 		game.tower.level=level
 		game.tower.roster=[0]
 		game.reset(false)
@@ -44,6 +44,10 @@ func test():
 		s.y=570.
 		game.set_scroll(120.)
 		game.render_units(.03)
+		# Full-health strips are hidden until inspected. Measure the actual opaque strip.
+		var actor=game.sprites[s.id]
+		actor.inspect(true)
+		var strip=Rect2i(779,roundi(s.y+actor.bar_y())+1,42,4)
 		var area=Rect2i(775,505,48,55)
 		var base=await capture()
 		game.set_scroll(220.)
@@ -60,7 +64,7 @@ func test():
 		var on_ground=difference(unlit,lit,Rect2i(837,504,25,34))
 		print("level ",level," pan drift ",drift," spell on unit ",on_unit," on ground ",on_ground)
 		expect(on_unit>.012 and on_ground>.004,"spell must illuminate both terrain and actor")
-		expect(difference(lit,unlit,Rect2i(778,479,44,5))<.001,"health bar isolation")
+		expect(difference(lit,unlit,strip)<.001,"health bar isolation")
 		game.spell_lights.show()
 		game.effects.clear()
 		game.fx.queue_redraw()

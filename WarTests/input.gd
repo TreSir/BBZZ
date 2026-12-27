@@ -133,7 +133,12 @@ func test():
 	expect(not game.settings_open and game.screen=="title","settings done")
 	click(1105,568)
 	game.ui.mouse=Vector2.ZERO
-	await create_timer(.24).timeout
+	# The three panels land at different times after the navigation wipe.
+	# Compare their resting bounds only after the last panel has settled.
+	for frame in 120:
+		if not game.transition.trailing:break
+		await process_frame
+	expect(not game.transition.trailing,"mode transition settles")
 	await shot("modes")
 	expect(game.screen=="modes","mode selection")
 	var cards=game.ui.modes.cards

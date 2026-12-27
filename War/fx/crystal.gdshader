@@ -31,7 +31,11 @@ void fragment() {
 		c += glow*(energy*.36+.08)*dye;
 		if (stone) {
 			float low = smoothstep(-48.,-4.,foot.y);
-			if (meadow_phase < 0.) {
+			if (realm_light > .5) {
+				vec3 bounce = realm_light < 1.5 ? vec3(.94,.29,.11) : vec3(.72,.83,1.);
+				c = mix(c,bounce,low*.23);
+				COLOR.a *= 1.-smoothstep(-3.,.4,foot.y);
+			} else if (meadow_phase < 0.) {
 				c = mix(c,vec3(.52,.65,.93),low*.26);
 				COLOR.a *= 1.-smoothstep(-1.6,1.7,snow_lip(world));
 			} else {
@@ -42,5 +46,15 @@ void fragment() {
 			c *= 1.-low*.2;
 		}
 	}
-	COLOR.rgb = mix(c,vec3(1.,.91,.82),hit*.66);
+	// A narrow refraction wave keeps the heart readable under sustained volleys.
+	float pulse = 0.;
+	if (gem && hit > 0.) {
+		vec2 rel = foot_coords(world);
+		rel.y += 251.-8.5*sin((battle_clock-1.4)*6.283185/2.85);
+		float r = length(rel*vec2(1.65,1.));
+		float band = abs(r-(1.-hit)*118.);
+		pulse = (1.-smoothstep(2.,14.,band))*smoothstep(.0,.3,hit);
+		c += glow*pulse*.55;
+	}
+	COLOR.rgb = mix(c,vec3(1.,.95,.84),hit*.30+pulse*.57);
 }

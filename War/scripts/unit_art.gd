@@ -3,6 +3,7 @@ extends "res://scripts/skin.gd"
 const Rules=preload("res://scripts/battle.gd")
 var atlas=preload("res://scripts/ui_atlas.gd").new()
 const Characters=preload("res://scripts/character_catalog.gd")
+const DIM=Color("e7cda9")
 const LIGHT=Color("fff5df")
 var font=SystemFont.new()
 var bold=SystemFont.new()
@@ -57,8 +58,57 @@ func portrait_frame(r:Rect2,hot:bool,unit:int,window_height=0):
 	draw_colored_polygon(poly,Color.WHITE,uv,source)
 	trace(well,radius*.59,Color("26150f"),2.)
 
+# Use the same colour language for the library, deployment and skill stage.
+const ACCENTS=["ffbc41","ff644a","cb91ff","80e6ff","ffb65f","61cffb","9bffc0","c780ff","98f896","76d9ff","ff8168"]
+func accent(id:int):
+	return Color(ACCENTS[id%ACCENTS.size()])
+
+func focus_portrait(well:Rect2,unit:int,t:float,focus:float):
+	if focus<.015:return
+	var shape=corners(well,5.)
+	var source=portrait_texture(unit)
+	var uv=PackedVector2Array()
+	var zoom=1.+focus*(.085+.023*sin(t*3.3+unit))
+	var ratio=minf(source.get_width()/well.size.x,source.get_height()/well.size.y)/zoom
+	var shift=Vector2(.014*sin(t*2.4),.013*cos(t*3.3+unit))*focus
+	for at in shape:uv.append(Vector2(.5,.5)+shift+(at-well.get_center())*ratio/source.get_size())
+	draw_colored_polygon(shape,Color.WHITE,uv,source)
+	var hue=accent(unit)
+	var sz=well.size
+	for j in 6:
+		var life=fposmod(t*(.55+.08*(j%3))+j*.611,1.)
+		var a=sin(life*PI)*focus
+		var x=.5+(1 if j%2 else -1)*(.36+.041*sin(j+life*5.))
+		var p=well.position+sz*Vector2(x,.905-.79*life)
+		var u=sz.x*.054*a
+		if u<.32:continue
+		var v=Vector2.from_angle(j+life*2.)*u
+		var col=Color(hue,a)
+		match unit:
+			1,7,10:
+				var d=Vector2(u*.65,-u*1.65)
+				draw_line(p-d,p+d,col,2.2,true)
+				draw_line(p,p+d,Color(PEARL,a),1.,true)
+			6,8:
+				draw_colored_polygon([p-v,p+v.orthogonal()*.55,p+v,p-v.orthogonal()*.25],col)
+			3,5,9:
+				for k in 3:
+					var axis=v.rotated(k*PI/3.)
+					draw_line(p-axis,p+axis,Color(hue.lightened(.45),a),1.2,true)
+			_:
+				draw_circle(p,u*1.28,Color(hue,.25*a),true,-1,true)
+				draw_line(p-Vector2(u,0),p+Vector2(u,0),col,1.6,true)
+				draw_line(p-Vector2(0,u*1.54),p+Vector2(0,u*1.54),Color(LIGHT,a),1.4,true)
+	trace(well,5.,Color(hue,focus*.74),1.65)
+
 func check_mark(p:Vector2):
 	draw_circle(p+Vector2.DOWN,18,COAL,true,-1,true)
 	draw_circle(p,16,Color("19833e"),true,-1,true)
 	draw_arc(p,15,0,TAU,38,Color("94de62"),2,true)
 	draw_polyline([p+Vector2(-8,-1),p+Vector2(-2,6),p+Vector2(9,-7)],Color("fffdd1"),4.5,true)
+
+func padlock(p:Vector2,col:Color):
+	draw_arc(p-Vector2(0,3),8,PI,TAU,18,col,4,true)
+	cut(Rect2(p-Vector2(12,4),Vector2(24,17)),4.,col,col.darkened(.13))
+	draw_circle(p+Vector2(0,3),3,COAL,true,-1,true)
+	draw_line(p+Vector2(0,3),p+Vector2(0,9),COAL,3,true)

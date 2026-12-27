@@ -35,5 +35,8 @@ void fragment() {
 	c += vec3(.29,.26,.18)*water*mix(smoothstep(1.35,1.92,mid_wave),smoothstep(1.19,1.95,near_wave),depth);
 	c = mix(c,vec3(.85,.935,1.),.085);
 	c = mix(c, c*vec3(1.06,.91,.88)+vec3(.055,.006,.034),afternoon);
+	float layer=1.-smoothstep(.33,.67,UV.y);
+	c=mix(vec3(dot(c,vec3(.27,.61,.12))),c,.84-.12*layer);
+	c=mix(c,vec3(.74,.82,.85),.06+.095*layer);
 	COLOR = vec4(c,1.);
 }

@@ -15,16 +15,25 @@ const STAGES=[
 ]
 const SPRING_TITLES=["新芽哨站","花篱隘道","溪畔石桥","风车庄园","铃兰牧场","春晖王城"]
 
-static func spring(level:int)->bool:
+const TITLES={
+	"meadow":SPRING_TITLES,
+	"forge":["赤岩哨岗","炭火矿道","熔河栈桥","黑铁工坊","焰心峡口","熔火王座"],
+	"aerie":["浮云渡口","金叶庭院","凌空长廊","风铃回廊","星羽圣坛","云端天塔"]
+}
+
+static func terrain_key(level:int)->String:
 	var route=Regions.region(chapter(level))
-	return Regions.terrain(route,Regions.area_for(route,(level-1)%STAGES.size())).spring
+	return route.areas[Regions.area_for(route,(level-1)%STAGES.size())].scene
+
+static func spring(level:int)->bool:
+	return terrain_key(level)=="meadow"
 
 static func stage(level:int):
 	var i=(level-1)%STAGES.size()
-	if not spring(level):return STAGES[i]
-	# The route and economy stay compatible with existing saves.
+	var key=terrain_key(level)
+	if key=="snow":return STAGES[i]
 	var data=STAGES[i].duplicate()
-	data.title=SPRING_TITLES[i]
+	data.title=TITLES[key][i]
 	return data
 static func chapter(level:int)->int:
 	return int((level-1)/float(STAGES.size()))

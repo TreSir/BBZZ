@@ -44,6 +44,16 @@ func fire(clock:float)->Vector2:
 	# Projectiles live under the same camera as the terrain, in battle coordinates.
 	return position+Vector2(0.,hover_y(clock+CHARGE))
 
+# Spread volleys over the lower facets. Use the same clock at launch and impact.
+func aim(clock:float,unit_id:int)->Vector2:
+	return position+Vector2(float((unit_id*17)%43)-21.,hover_y(clock)+float((unit_id*31)%59)-15.)
+
+func base_contact(attacker)->Vector2:
+	# The stone occupies a smaller vertical interval than the whole walkable lane.
+	var reach=clampf(absf(attacker.x-position.x)*.24,9.,32.)
+	var row=clampf(attacker.y-position.y-46.,-106.,-19.)
+	return position+Vector2(-attacker.dir*reach,row)
+
 func hover_y(clock:float)->float:
 	return heart.rest.origin.y+8.5*sin((clock-1.4)*TAU/2.85)
 

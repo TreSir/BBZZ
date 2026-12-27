@@ -2,6 +2,7 @@ extends "res://scripts/unit_art.gd"
 
 const CAMP=preload("res://art/scenes/pass/camp.png")
 const SPRING_CAMP=preload("res://art/scenes/spring/camp.png")
+const REALM_CAMPS=preload("res://art/scenes/realms/camps.png")
 const VIEW=Rect2(244,160,687,438)
 const COLUMNS=4
 const FILTERS=[
@@ -41,8 +42,10 @@ func setup(owner_ui):
 	window.add_child(self)
 
 func paint_camp():
-	var spring=ui.Tower.spring(ui.game.tower.level)
-	back.draw_texture_rect(SPRING_CAMP if spring else CAMP,Rect2(0,0,1600,900),false)
+	var key=ui.Tower.terrain_key(ui.game.tower.level)
+	if key=="forge" or key=="aerie":
+		back.draw_texture_rect_region(REALM_CAMPS,Rect2(0,0,1600,900),Rect2(0,2 if key=="forge" else 629,1254,623))
+	else:back.draw_texture_rect(SPRING_CAMP if key=="meadow" else CAMP,Rect2(0,0,1600,900),false)
 	back.draw_rect(Rect2(0,0,1600,900),Color("351c2033"))
 	# A low timber dais grounds the animated units in both camps.
 	for i in 4:
@@ -173,7 +176,10 @@ func _draw():
 		var x=r.position.x
 		var y=r.position.y
 		portrait_frame(r,ui.preview==k,k,121)
-		if k!=ui.preview and r.has_point(ui.mouse-VIEW.position) and not (tracking or ui.presets_open or ui.game.settings_open):trace(r.grow(-2),12,PEARL,2.)
+		var hot=r.has_point(ui.mouse-VIEW.position) and not (tracking or ui.presets_open or ui.game.settings_open or ui.lineup_drag.dragging)
+		if hot or k==ui.preview:
+			focus_portrait(Rect2(x+8,y+8,r.size.x-16,113),k,ui.camp.age,1. if hot else .46)
+		if hot and k!=ui.preview:trace(r.grow(-2),12,PEARL,2.)
 		if k in ui.game.tower.roster:check_mark(Vector2(x+129,y+18))
 		label(x+74,y+151,Rules.UNITS[k].name,23,SEPIA,true)
 		icon(0,x+39,y+157,28)

@@ -7,8 +7,8 @@ const FOIL=Color("ffce6a")
 const LIGHT=Color("fff1bb")
 
 func beams(ui,won):
-	var tint=FOIL if won else Color("cd784e")
-	var power=.46+.54*exp(-age*3.)
+	var tint=FOIL if won else Color("97afc8")
+	var power=(.46+.54*exp(-age*3.))*(1. if won else .36)
 	for i in 32:
 		var a=i*TAU/32+age*.09
 		var n=Vector2.from_angle(a)
@@ -40,7 +40,51 @@ func burst(ui):
 		ui.draw_line(p-Vector2(radius,0),p+Vector2(radius,0),FOIL,1.6,true)
 		ui.draw_line(p-Vector2(0,radius*1.6),p+Vector2(0,radius*1.6),LIGHT,1.6,true)
 
+# Banners unfurl from the seal. Loss and draw use folded, weathered blue cloth.
+func pennants(ui,won):
+	var base=Color("a43727") if won else Color("35475d")
+	var trim=Color("f4bf72") if won else Color("90a8b9")
+	var out=smoothstep(.015,.38,age)
+	if out<=.08:return
+	for side in [-1,1]:
+		ui.draw_set_transform(CENTER+Vector2(26.*side,0),0.,Vector2(side*out,1.))
+		var top=PackedVector2Array()
+		var bottom=PackedVector2Array()
+		for j in 23:
+			var u=j/22.
+			var x=300.*u
+			var y=(15. if won else 27.)*u+sin(u*TAU-age*2.1)*6.*u
+			top.append(Vector2(x,y-24))
+			bottom.append(Vector2(x,y+46))
+		var contour=top.duplicate()
+		contour.append(Vector2(268,bottom[-1].y-34))
+		var lower=bottom.duplicate()
+		lower.reverse()
+		contour.append_array(lower)
+		ui.draw_colored_polygon(contour,base.darkened(.12))
+		contour.append(top[0])
+		ui.draw_polyline(contour,ui.COAL,5,true)
+		for j in 19:
+			var c=base.lightened(.10+.084*sin(j*.52-age*2.1))
+			ui.draw_primitive([top[j],top[j+1],bottom[j+1],bottom[j]],[c,c,base,base],[])
+		for j in 21:
+			ui.draw_line(top[j]+Vector2(0,6),top[j+1]+Vector2(0,6),trim,2.,true)
+			ui.draw_line(bottom[j]-Vector2(0,6),bottom[j+1]-Vector2(0,6),trim,2.,true)
+		ui.paw((top[17]+bottom[17])*.5,21.,trim)
+	ui.draw_set_transform(Vector2.ZERO)
+
+func cinders(ui):
+	for i in 36:
+		var t=fposmod(i*.618+age*(.16+.027*(i%4)),1.)
+		var p=Vector2(800+(1 if i%2 else -1)*(382+i*47%320)+sin(i+t*6.)*37.,60.+t*797.)
+		var a=sin(PI*t)*.64
+		var v=Vector2.from_angle(i+age*2.)*(3.+i%4)
+		var w=v.orthogonal()*.39
+		ui.draw_primitive([p-v,p-w,p+v,p+w],[Color("91afc5",a),Color("6d879b",a),Color("c5deec",a),Color("edf8ff",a)],[])
+
 func emblem(ui,won):
+	var metal=FOIL if won else Color("92a9bd")
+	var shine=LIGHT if won else Color("dcebf0")
 	var t=minf(age/.52,1.)
 	var k=maxf(.01,1.+2.4*pow(t-1.,3.)+1.4*pow(t-1.,2.))
 	var center=CENTER+Vector2(0,-32.*(1.-t))
@@ -48,15 +92,15 @@ func emblem(ui,won):
 	for side in [-1,1]:
 		for i in range(4,-1,-1):
 			var a=CENTER+Vector2(side*47,-30+i*17)
-			var span=180-i*23
+			var span=(180-i*23)*(.54+.46*smoothstep(.02+.032*i,.36+.03*i,age))
 			var tip=a+Vector2(side*span,-45+i*6 if won else 24)
 			var edge=tip+Vector2(-side*22,31)
 			var wing=[a,tip,edge,a+Vector2(side*37,31),a+Vector2(0,27)]
 			ui.draw_polyline(wing+[a],ui.COAL,6,true)
-			ui.draw_polygon(wing,[ui.BRONZE,LIGHT,FOIL,ui.BRONZE,ui.TIMBER])
-			ui.draw_line(a+Vector2(0,3),tip+Vector2(-side*6,4),LIGHT,3,true)
+			ui.draw_polygon(wing,[ui.BRONZE if won else Color("4b5a6d"),shine,metal,metal.darkened(.39),ui.TIMBER])
+			ui.draw_line(a+Vector2(0,3),tip+Vector2(-side*6,4),shine,3,true)
 	ui.round_key(CENTER,81.,ui.LEATHER)
-	ui.draw_arc(CENTER,75.,0,TAU,64,FOIL,4.,true)
+	ui.draw_arc(CENTER,75.,0,TAU,64,metal,4.,true)
 	ui.draw_arc(CENTER,67.,0,TAU,64,ui.COAL,6.,true)
 	if ui.b.won==2:ui.paw(CENTER,51.,ui.PEARL)
 	else:ui.icon(3 if won else 5,733,147,134)
@@ -76,14 +120,16 @@ func draw(ui):
 		for side in 2:
 			if b.towers[side]==0:Impact.shatter(ui,ui.game.land.towers[side],age+BREAK_LEAD)
 	if age<0.:return
-	ui.draw_rect(Rect2(0,0,1600,900),Color("160d0a",.79*smoothstep(0.,.16,age)))
+	ui.draw_rect(Rect2(0,0,1600,900),Color("160d0a" if won else "10182b",.77*smoothstep(0.,.16,age)))
 	beams(ui,won)
+	if not won:cinders(ui)
 	var reveal=smoothstep(.06,.36,age)
 	if reveal>0.:
 		var scale_y=.5+.5*reveal
 		ui.draw_set_transform(Vector2(0,222*(1.-scale_y)),0.,Vector2(1.,scale_y))
 		ui.board(Rect2(432,222,736,524 if ui.game.save_error else 486))
 		ui.draw_set_transform(Vector2.ZERO)
+	pennants(ui,won)
 	emblem(ui,won)
 	if age<.14:return
 	var title=["攻破敌方水晶","我方水晶失守","势均力敌"][b.won]
@@ -95,6 +141,9 @@ func draw(ui):
 	for i in 2:
 		var x=637+i*326
 		ui.plate(Rect2(x-152,440,304,78),ui.TIMBER,14.,3.)
+		var fill=clampf(float(b.towers[i])/ui.Rules.BASE,0.,1.)*smoothstep(.22,.81,age)
+		ui.draw_line(Vector2(x-91,501),Vector2(x+123,501),ui.COAL,6,true)
+		if fill>0.:ui.draw_line(Vector2(x-91,501),Vector2(x-91+214.*fill,501),ui.RED if i else ui.BLUE,4,true)
 		ui.jewel(Vector2(x-117,479),17.,ui.RED if i else ui.BLUE)
 		ui.label(x-84,487,"敌方水晶" if i else "我方水晶",22,ui.PEARL)
 		ui.draw_string(ui.bold,Vector2(x+23,488),str(b.towers[i]),HORIZONTAL_ALIGNMENT_RIGHT,99,27,ui.LIGHT)

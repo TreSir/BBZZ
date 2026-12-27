@@ -4,6 +4,10 @@ extends "res://fx/skills/fox_ink.gd"
 const Poses=preload("res://scripts/poses.gd")
 const ECHO=preload("res://fx/skills/echo.gdshader")
 const UNIT=.35
+const IMPACTS=preload("res://fx/skills/impacts.tres")
+const SHEET=preload("res://fx/skills/impacts.png")
+const FX_SCALE=Vector2.ONE/IMPACTS.RIG_SCALE
+var crowded=false
 var echoes=[]
 var start_age=0.
 var hit_age=-1.
@@ -82,10 +86,16 @@ func present(actor,age):
 
 func paint(c,over):
 	if not over:
-		dust(c,Vector2(-51,0),clock,1.,.89)
-		dust(c,end_point+Vector2(31,0),clock-.14,-1.,.6)
+		if crowded:
+			if clock<.74:IMPACTS.paint(c,SHEET,"dash_launch",Vector2(-51,0),1,clock/.74,FX_SCALE)
+			if clock>=.14 and clock<.88:
+				IMPACTS.paint(c,SHEET,"dash_land",end_point+Vector2(31,0),1,(clock-.14)/.74,FX_SCALE)
+		else:
+			dust(c,Vector2(-51,0),clock,1.,.89)
+			dust(c,end_point+Vector2(31,0),clock-.14,-1.,.6)
 		streams(c,clock,Vector2.ZERO,end_point)
 		return
 	if since_hit<0.:return
 	halo(c,grip,Vector2.ONE*88,Color(FIRE,.86*(1.-smoothstep(.04,.32,since_hit))))
-	cut(c,since_hit)
+	if crowded:IMPACTS.paint(c,SHEET,"dash_cut",impact_point,1,since_hit/.59,FX_SCALE)
+	else:cut(c,since_hit)

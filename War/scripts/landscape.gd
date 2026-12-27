@@ -16,10 +16,14 @@ const VALLEYS=[
 	preload("res://art/scenes/spring/orchard.png"),
 	preload("res://art/scenes/spring/valley.png"),
 	preload("res://art/scenes/spring/citadel.png")]
+var terrain="snow"
+var stronghold
 var spring=false
 var valley
 var meadow
+var curb_air=ColorRect.new()
 var snow_ground=Node2D.new()
+var prints=preload("res://scripts/footfall.gd").new()
 var tracks=preload("res://scripts/tracks.gd").new()
 var far_layer
 var forest
@@ -49,8 +53,12 @@ var ambience=true
 
 func set_ambience(active):
 	ambience=active
+	prints.visible=active
+	curb_air.visible=active
+	set_weather(visible)
 	bridge.material.set_shader_parameter("ice_light",active)
 	petals.visible=spring and active
+	if stronghold and stronghold.visible:stronghold.set_ambience(active)
 
 func _ready():
 	seed_gen.seed=982
@@ -66,6 +74,7 @@ func _ready():
 	add_child(petals)
 	add_child(road)
 	road.add_child(snow_ground)
+	road.add_child(prints)
 	for i in 3:
 		var floor_piece=picture(snow_ground,ROAD,i*1260,377,1261,396)
 		floor_piece.light_mask=2
@@ -93,6 +102,13 @@ func _ready():
 		var obj=prop(snow_ground,0,x,y,seed_gen.randf_range(15.,26.))
 		obj.modulate.a=.68
 		register_grass(obj)
+	curb_air.name="CurbAir"
+	curb_air.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	curb_air.size=Vector2(1600,156)
+	curb_air.position.y=304.
+	curb_air.material=ShaderMaterial.new()
+	curb_air.material.shader=preload("res://fx/weather_edge.gdshader")
+	add_child(curb_air)
 	add_child(edge)
 	edge.z_index=1980
 	for j in 32:
@@ -145,15 +161,37 @@ func register_grass(obj):
 
 func set_weather(active):
 	for snow in flakes:
-		snow.visible=active and not spring
+		snow.visible=active and ambience and terrain=="snow"
 		snow.emitting=snow.visible
 
+func next_backdrop():
+	var i=["snow","meadow","forge","aerie"].find(terrain)
+	reset_field([7,13,19,1][i])
+
+func backdrop_label():
+	return {"snow":"雪岭","meadow":"春野","forge":"熔火","aerie":"天塔"}[terrain]
+
 func reset_field(level=1):
-	spring=Tower.spring(level)
-	RenderingServer.global_shader_parameter_set("meadow_phase",float((level-1)%6)/5. if spring else -1.)
+	terrain=Tower.terrain_key(level)
+	spring=terrain=="meadow"
+	var snow=terrain=="snow"
+	var stone=not (snow or spring)
+	var phase=float((level-1)%6)/5.
+	RenderingServer.global_shader_parameter_set("realm_light",1. if terrain=="forge" else (2. if stone else 0.))
+	RenderingServer.global_shader_parameter_set("meadow_phase",-1. if snow else phase)
+	if stone and not stronghold:
+		stronghold=preload("res://scripts/stronghold.gd").new()
+		add_child(stronghold)
+		move_child(stronghold,road.get_index())
+	if stronghold:
+		stronghold.visible=stone
+		if stone:
+			stronghold.configure(terrain,phase)
+			stronghold.pan(offset)
 	for item in [far_layer,forest,bridge,snow_ground,edge,tracks]:
-		item.visible=not spring
+		item.visible=snow
 	valley.visible=spring
+	curb_air.position.y=304. if snow else (273. if spring else 302.)
 	petals.phase=(level-1)%6
 	set_ambience(ambience)
 	if spring and not meadow:
@@ -170,6 +208,7 @@ func reset_field(level=1):
 		valley.material.set_shader_parameter("afternoon",float((level-1)%6)/5.)
 	set_weather(visible)
 	tracks.clear()
+	prints.clear()
 	now=0.
 	for i in 2:
 		towers[i].reset(i)
@@ -185,6 +224,7 @@ func sync_ground():
 func pose_crystals(clock:float):
 	for tower in towers:tower.pose(clock)
 	petals.pose(clock)
+	if stronghold and stronghold.visible:stronghold.pose(clock)
 
 func pan(x:float):
 	offset=x
@@ -198,10 +238,18 @@ func pan(x:float):
 	if spring:
 		valley.material.set_shader_parameter("pan",x)
 		meadow.grove.pan(x)
+	if stronghold and stronghold.visible:stronghold.pan(x)
 	edge.position.x=-x*1.16
 
 func grass_event(kind,s,clock,other=null):
-	if not spring or not s:return
+	if not s:return
+	if kind=="fall":
+		prints.steps.erase(s.id)
+		tracks.strides.erase(s.id)
+	if ambience and not spring and (kind=="stomp" or (kind=="hit" and s.type==3) or kind=="blink"):
+		var at=Vector2(other.x,other.y) if other and kind!="blink" else Vector2(s.x,s.y)
+		prints.stamp(at,s.dir,clock,130. if kind=="stomp" else (86. if s.type==3 else 52.),1.)
+	if not spring:return
 	if kind=="fall":meadow.contact.strides.erase(s.id)
 	if s.type==2:return
 	var point=Vector2(s.x,s.y)
@@ -225,6 +273,8 @@ func interact(b,clock):
 	if spring:
 		meadow.contact.advance(b,clock)
 		return
+	if ambience and terrain!="snow":prints.advance(b,clock,offset)
+	if terrain!="snow":return
 	tracks.advance(b,clock)
 	if b.ticks%2:return
 	for g:Sprite2D in grass:

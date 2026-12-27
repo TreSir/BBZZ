@@ -38,7 +38,21 @@ func test():
 		mix.play(key)
 		expect(mix.next_allowed.has(key),"play "+key)
 	mix.stop_all()
-	expect(count==46,"clip count")
+	expect(count==53,"clip count")
+	var mouse={"x":800.,"type":4,"surround":2,"ranged":false}
+	var lance={"x":800.,"type":5,"ranged":false}
+	var archer={"x":800.,"type":6,"strike":4}
+	var mammoth={"x":800.,"type":9,"team":0,"strike":3}
+	for test_case in [
+		["hit",mouse,lance,"scurry"], ["hit",lance,mammoth,"frost_lance"],
+		["arrow",archer,lance,"volley"], ["blink",mouse,lance,"shade_cut"],
+		["heal",mouse,{"type":8},"lily_bloom"], ["stomp",mammoth,lance,"glacier_quake"],
+		["siege",mammoth,null,"battering"]
+	]:
+		var camera=mix.BATTLE.WORLD-mix.BATTLE.VIEW if test_case[0]=="siege" else 0.
+		mix.battle_event(test_case[0],test_case[1],test_case[2],camera)
+		expect(mix.next_allowed.has(test_case[3]),"field cue "+test_case[3])
+		mix.stop_all()
 	game.reset()
 	game.handle("pause")
 	expect(mix.frozen,"pause")

@@ -19,5 +19,6 @@ void fragment(){
 		COLOR.rgb = mix(COLOR.rgb,fresh,coverage*.86);
 		COLOR.rgb *= 1.-vec3(.30,.24,.09)*footing(foot)*smoothstep(3.,11.,lip);
 	}
-	COLOR.rgb *= mix(vec3(.80,.86,.982),vec3(1.06,1.018,.982),sun);
+	COLOR.rgb *= mix(vec3(.80,.86,.982),vec3(1.02,.999,.976),sun);
+	COLOR.rgb=pigment(COLOR.rgb,.88);
 }

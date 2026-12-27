@@ -32,7 +32,7 @@ func test():
 	await shot("spring-map")
 	game.route("level_7")
 	await shot("spring-camp")
-	for level in [1,7,9,12,13]:
+	for level in [1,7,9,12,25]:
 		game.tower.level=level
 		var spring=level>=7 and level<=12
 		var start=Time.get_ticks_msec()
@@ -42,7 +42,7 @@ func test():
 		expect(land.spring==spring and land.valley.visible==spring and land.snow_ground.visible!=spring,"season")
 		expect(land.tracks.count==0 and land.flakes[0].emitting!=spring,"reset")
 		if spring:expect(land.meadow.contact.strides.is_empty(),"grass reset")
-		if level==13:break
+		if level==25:break
 		var b=game.b
 		b.rng.seed=321
 		game.countdown=0.

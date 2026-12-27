@@ -9,6 +9,32 @@ const PANEL=Rect2(605,298,553,441)
 var opened=false
 var clock=0.
 var flame=ColorRect.new()
+var hover:=0.
+var press_age:=1.
+var cast:=false
+
+func reset_motion():
+	hover=0.
+	press_age=1.
+	cast=false
+
+func press(activated:bool):
+	press_age=0.
+	cast=activated
+
+func advance(ui,dt:float):
+	var game=ui.game
+	if game.pause or game.settings_open or game.result or game.transition.active:
+		reset_motion()
+		return
+	clock+=dt
+	# Keep the input rectangle fixed while the art moves, even at the edges.
+	var hot=AREA.has_point(ui.mouse) and game.drag.is_empty() and is_same(ui.at(ui.mouse),"act")
+	var target=1. if hot else 0.
+	var moving=hover!=target or press_age<.42
+	hover=move_toward(hover,target,dt/(.14 if hot else .18))
+	press_age=minf(1.,press_age+dt)
+	if moving:ui.queue_redraw()
 
 func setup(ui):
 	flame.name="LegionFire"
@@ -88,26 +114,33 @@ func selector(ui):
 		if active:ui.label(c.x+416,c.y-24,"携带中",17,ui.LIGHT,true)
 		ui.draw_multiline_string(ui.font,c+Vector2(58,13),data.effect,HORIZONTAL_ALIGNMENT_LEFT,378,19,2,ui.LIGHT)
 
-func paint(ui,b,hot):
+func paint(ui,b):
 	var skill=b.LEGION_SKILLS[b.legion_skill]
 	var ready=b.wave>0 and b.shout[0]<=.00001
-	var p=CENTER
-	var r=49.
+	var focus=smoothstep(0.,1.,hover)
+	var down=sin(PI*clampf(press_age/.112,0.,1.))
+	var bounce=sin(PI*clampf((press_age-.112)/.17,0.,1.))
+	var pulse=sin(PI*clampf(press_age/.42,0.,1.)) if cast else 0.
+	var zoom=1.+.16*focus-.105*down+(.055 if cast else .026)*bounce
+	var p=CENTER+Vector2(0.,roundf(-4.*focus+3.*down))
+	var r=49.*zoom
 	var power=1. if ready else .36
-	ui.draw_circle(p,r+9,ui.COAL,true,-1,true)
-	ui.draw_circle(p,r+6,ui.BRONZE,true,-1,true)
-	ui.draw_circle(p,r+3,Color("501e10"),true,-1,true)
+	ui.draw_circle(p,r+9.*zoom,ui.COAL,true,-1,true)
+	ui.draw_circle(p,r+6.*zoom,ui.BRONZE.lerp(skill.color,focus*.49+pulse*.36),true,-1,true)
+	ui.draw_circle(p,r+3.*zoom,Color("501e10"),true,-1,true)
 	icon(ui,b.legion_skill,p,r)
-	ui.draw_arc(p,r,0,TAU,64,ui.PEARL if hot else ui.AMBER,3,true)
+	ui.draw_arc(p,r,0,TAU,64,ui.AMBER.lerp(ui.PEARL,focus),3.*zoom,true)
 	if not ready:
 		ui.draw_circle(p,r-1,Color("1c0b08a8"),true,-1,true)
 		ui.draw_arc(p,r+2,-PI*.5,TAU*(1.-b.shout[0]/skill.cooldown)-PI*.5,72,ui.PEARL,3,true)
-		ui.label(p.x,p.y+12,str(ceili(b.shout[0])),35,ui.LIGHT,true,true,6)
+		ui.label(p.x,p.y+roundf(12.*zoom),str(ceili(b.shout[0])),roundi(35.*zoom),ui.LIGHT,true,true,6)
 	if flame.visible:
-		flame.position=CENTER-Vector2(84,148)+ui.game.transition.bottom
+		flame.position=p-Vector2(84,148)+ui.game.transition.bottom
 		flame.material.set_shader_parameter("palette",0 if b.legion_skill=="rally" else (1 if b.legion_skill=="ward" else 2))
 		flame.material.set_shader_parameter("clock",clock)
-		flame.material.set_shader_parameter("radius",r+6.)
+		flame.material.set_shader_parameter("radius",55.*zoom)
+		flame.material.set_shader_parameter("focus",focus)
+		flame.material.set_shader_parameter("burst",pulse)
 		flame.material.set_shader_parameter("energy",power)
 
 func tooltip(ui,b):

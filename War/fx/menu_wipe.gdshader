@@ -112,5 +112,9 @@ void fragment() {
 		out_color.rgb=mix(out_color.rgb,fleck.rgb,clamp(fleck.a*1.4,0.,1.));
 		out_color.a=max(out_color.a,fleck.a);
 	}
+	// Short broken threads in the dye, fixed to the passing cloth.
+	float grain=hash(floor(vec2(x-scroll,p.y)*vec2(.32,.83)))-.5;
+	out_color.rgb=mix(vec3(dot(out_color.rgb,vec3(.27,.61,.12))),out_color.rgb,.88);
+	out_color.rgb+=grain*.046*opacity;
 	COLOR=out_color;
 }

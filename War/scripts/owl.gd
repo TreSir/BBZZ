@@ -117,34 +117,51 @@ func assemble():
 	$Skeleton2D.visible=entrance>.19
 
 static func spark(canvas,p,r,color):
+	if r<.48 or color.a<.01:return
 	var pts=PackedVector2Array()
 	for j in 8:
 		pts.append(p+Vector2.from_angle(j*PI*.25)*(r if j%2==0 else r*.32))
 	canvas.draw_colored_polygon(pts,color)
 
+# Reuse the same filaments in the crowd. Keep the two halves on opposite
+# sides of the skeleton; only the three orbiting stars change position.
+const ORBIT=preload("res://art/characters/02_星羽法师/动画/星轨.svg")
+
 func draw_core():
 	var canvas=$Staff/Gleam
 	var glow=.24+.08*cos(angle*5.)+light
-	for i in 4:canvas.draw_circle(Vector2.ZERO,126.-i*22,Color(VIOLET,glow*.20))
-	spark(canvas,Vector2.ZERO,43.+light*58.,Color("fffaff"))
+	if battle:
+		var r=(43.+light*58.)*1.07
+		canvas.draw_texture_rect_region(ORBIT,Rect2(-128,-128,256,256),Rect2(0,256,128,128),Color(1,1,1,glow))
+		canvas.draw_texture_rect_region(ORBIT,Rect2(-r,-r,2.*r,2.*r),Rect2(128,256,64,64))
+	else:
+		for i in 4:canvas.draw_circle(Vector2.ZERO,126.-i*22,Color(VIOLET,glow*.20))
+		spark(canvas,Vector2.ZERO,43.+light*58.,Color("fffaff"))
 	if light>.3:canvas.draw_arc(Vector2.ZERO,60+light*96,0,TAU,32,Color(ICE,light*.68),6.,true)
 
 func draw_ring(canvas,front):
 	var fade=smoothstep(.53,.94,entrance)*(1.-smoothstep(0.,.46,dropped))
 	if fade>.01:
-		var path=PackedVector2Array()
-		var n=12 if battle else 56
-		for j in n+1:
-			var t=PI*j/n+(PI if front else 0.)
-			path.append(Vector2(463*cos(t),-229-124*sin(t)+32*cos(t)))
-		canvas.draw_polyline(path,Color(VIOLET,.33*fade),16.,true)
-		canvas.draw_polyline(path,Color("a6eaff",.86*fade),4.,true)
+		if battle:
+			var y=-293. if front else -421.
+			canvas.draw_texture_rect_region(ORBIT,Rect2(-512,y,1024,256),Rect2(0,128 if front else 0,512,128),Color(1,1,1,fade))
+		else:
+			var path=PackedVector2Array()
+			var n=56
+			for j in n+1:
+				var t=PI*j/n+(PI if front else 0.)
+				path.append(Vector2(463*cos(t),-229-124*sin(t)+32*cos(t)))
+			canvas.draw_polyline(path,Color(VIOLET,.33*fade),16.,true)
+			canvas.draw_polyline(path,Color("a6eaff",.86*fade),4.,true)
 		for j in 3:
 			var t=angle+j*TAU/3.+.55
 			if (sin(t)<0.)!=front:continue
 			var p=Vector2(463*cos(t),-229-124*sin(t)+32*cos(t))
-			spark(canvas,p,31.,Color("fc9722",fade))
-			spark(canvas,p,21.,Color(STAR,fade))
+			if battle:
+				canvas.draw_texture_rect_region(ORBIT,Rect2(p-Vector2(33,33),Vector2(66,66)),Rect2(192,256,64,64),Color(1,1,1,fade))
+			else:
+				spark(canvas,p,31.,Color("fc9722",fade))
+				spark(canvas,p,21.,Color(STAR,fade))
 	if front and entrance<1.:draw_entrance(canvas)
 
 func draw_entrance(canvas):
@@ -169,6 +186,7 @@ func draw_entrance(canvas):
 		var p=center+Vector2(cos(t),.8*sin(t))*radius*(.68+.16*(i%4))
 		var hue=ICE if i%2 else PINK
 		var size=(18.+9.*(i%4))*fade*weight
+		if size<.65:continue
 		var trail=Vector2(sin(t),-cos(t))*(92.+40.*sin(t*3.))
 		var edge=Vector2.from_angle(t)*size*.73
 		canvas.draw_colored_polygon([p-edge,p+trail,p+edge],Color(hue,.62*fade))

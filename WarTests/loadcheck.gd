@@ -20,14 +20,16 @@ func test():
 	var count=int(args[0]) if args.size()>0 else 160
 	var types=clampi(int(args[1]),1,b.UNITS.size()) if args.size()>1 else 4
 	# Include the eleventh unit even when the saved roster only has ten slots.
-	b.allowed=range(types)
+	b.allowed=range(mini(types,b.SLOTS))
 	for t in 2:
 		while b.team[t].size()<count/2:
 			var k=b.team[t].size()%types
 			b.gold[t]=600
 			b.left[t]=60
 			b.cooldown[t]=0.
-			if t==0:b.press(k)
+			if t==0:
+				if k>=b.SLOTS-1:b.allowed[-1]=k
+				b.press(k)
 			else:
 				b.selected[1]=k
 				b.recruit(1)
