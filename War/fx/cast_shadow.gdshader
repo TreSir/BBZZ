@@ -25,5 +25,5 @@ void fragment() {
 		texture(TEXTURE,UV+dy).a+texture(TEXTURE,UV-dy).a);
 	vec3 ink = meadow_phase < 0. ? vec3(.116,.174,.45) : vec3(.032,.102,.125);
 	if(realm_light>.5) ink=realm_light>1.5 ? vec3(.17,.22,.41) : vec3(.101,.038,.096);
-	COLOR = vec4(ink, opacity * mask * (.14+.235*sun) * (1.-penumbra*.29));
+	COLOR = vec4(ink, opacity * mask * (.15+.29*sun) * (1.-penumbra*.29));
 }

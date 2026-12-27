@@ -18,16 +18,15 @@ void fragment(){
 	float ridge=88.+8.*sin(.51*drift)+4.*sin(.034*x-t);
 	float d=(p.y-ridge);
 	float swirls=.46+.25*sin(d*.094+drift)+.19*cos(d*.21-drift*1.67)+.09*sin(d*.4+drift*2.9);
-	float mist=exp(-abs(d)*.046)*swirls;
 	vec3 color=frost?vec3(.85,.93,1.):vec3(.97,.92,.67);
-	float a=mist*(frost?.54:.21);
+	float a=0.;
 	if(high){
 		float shaft=.5+.5*sin(x*.016+p.y*.008+t*.47+sin(x*.027));
-		a=.54*mist+.115*pow(shaft,9.)*sin(UV.y*3.14159);
+		a=.115*pow(shaft,9.)*sin(UV.y*3.14159);
 		color=vec3(1.,.96,.84);
 	}
 	if(hot){
-		a=.30*mist+.06*swirls*smoothstep(40.,94.,p.y)*(1.-smoothstep(95.,148.,p.y));
+		a=.06*swirls*smoothstep(40.,94.,p.y)*(1.-smoothstep(95.,148.,p.y));
 		color=vec3(1.,.42,.095);
 	}
 	// One mote per cell with independent phase, upward lift and parallax.

@@ -30,32 +30,27 @@ func test():
 	var roster=g.tower.roster.duplicate()
 	ui.camp.age=1.
 	ui.camp.pulse=0.
-	var sheet=Image.create(4*490,3*325,false,Image.FORMAT_RGBA8)
-	var cell=Rect2i(790,151,490,325)
 	for i in 11:
 		ui.preview=i
 		ui.mouse=Vector2.ZERO
 		await shot()
 		var actor=ui.models[i]
 		var player=actor.get_node("AnimationPlayer")
-		if i==2:actor.entrance=1.
-		if i==3:
+		for point in [Vector2(1134,636),Vector2(1250,633)]:
+			ui.mouse=point
 			await shot()
-			sheet.blit_rect(root.get_texture().get_image(),cell,Vector2i(1470,0))
-		ui.mouse=Vector2(1250,633)
-		ui.camp.demonstrate(ui,.15)
-		check(player.assigned_animation!="idle","preview "+str(i))
-		player.advance(player.current_animation_length*.54)
-		ui.camp.demonstrate(ui,.02)
-		check(ui.camp.sample_time>=0.,"missing cue "+str(i))
-		await shot()
-		await shot("camp-review" if i==6 else ("mage-review" if i==2 else ""))
-		var j=i+1 if i>=3 else i
-		sheet.blit_rect(root.get_texture().get_image(),cell,Vector2i((j%4)*490,(j/4)*325))
+			check(player.assigned_animation=="idle","skill hover must stay idle "+str(i))
+			var click=InputEventMouseButton.new()
+			click.position=point
+			click.button_index=MOUSE_BUTTON_LEFT
+			for down in [true,false]:
+				click.pressed=down
+				g._input(click)
+			await shot()
+			check(player.assigned_animation=="idle" and roster==g.tower.roster and ui.preview==i,"skill click "+str(i))
 		ui.mouse=Vector2.ZERO
-		ui.camp.demonstrate(ui,.18)
-		check(player.assigned_animation=="idle" and roster==g.tower.roster,"idle and roster")
-	sheet.save_png(OS.get_environment("TEMP")+"/bbzz-cast-sheet.png")
+		if i==2:await shot("mage-review")
+		if i==6:await shot("camp-review")
 	g.transition.begin(g,"world")
 	for j in 26:
 		if g.transition.active:g.transition.advance(g,.04)
@@ -69,7 +64,12 @@ func test():
 	g.transition.begin(g,"challenge")
 	for j in 40:
 		if g.transition.active:g.transition.advance(g,.04)
-		if j==10:await shot("wipe-review")
+		if j==10:
+			await shot("wipe-review")
+			var curtain=root.get_texture().get_image()
+			for x in [.12,.88]:
+				var cloth=curtain.get_pixel(int(curtain.get_width()*x),curtain.get_height()/2)
+				check(cloth.r>maxf(cloth.g,cloth.b)+.12,"red battle curtain")
 		await RenderingServer.frame_post_draw
 	check(g.screen=="battle","battle wipe")
 	g.countdown=0.

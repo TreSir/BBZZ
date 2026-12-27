@@ -2,7 +2,6 @@ shader_type canvas_item;
 render_mode unshaded;
 
 uniform sampler2D badge : source_color, filter_linear_mipmap, repeat_disable;
-uniform vec3 lining : source_color = vec3(.68,.16,.13);
 uniform int style = 0; // camp, ocean, battle
 uniform float direction = 1.;
 uniform float progress = 0.;
@@ -50,7 +49,7 @@ void fragment() {
 	if(battle){
 		vec2 thread=floor(vec2(along*.32,y*.83));
 		float grain=fract(52.982*fract(dot(thread,vec2(.06711,.00584))))-.5;
-		fabric=mix(fabric,lining*(.56+.68*shade),.65)+grain*.047;
+		fabric+=grain*.047;
 	}
 	float rim=abs(edge-12.);
 	float stripe=band(rim,8.)+band(edge-31.,2.)+band(edge-58.,1.4);

@@ -33,8 +33,5 @@ void fragment() {
 		c+=vec3(1.,.93,.65)*shaft*.07*smoothstep(.18,.65,uv.y);
 		c=mix(c,c*vec3(1.03,.89,.94)+vec3(.056,.002,.032),progress*.95);
 	}
-	float haze=smoothstep(.31,.98,uv.y);
-	c=mix(vec3(dot(c,vec3(.27,.61,.12))),c,.81);
-	c=mix(c,forge?vec3(.54,.34,.40):vec3(.75,.81,.89),.035+.095*haze);
 	COLOR=vec4(c,1.);
 }

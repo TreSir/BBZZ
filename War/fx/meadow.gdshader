@@ -61,5 +61,5 @@ void vertex() {
 	float margin = 1. - smoothstep(399.,431.,p.y);
 	c = mix(c,c*vec3(.77,.93,1.)+vec3(.013,.025,.083),margin);
 	if (kind < .1) opacity *= smoothstep(399.,418.,p.y);
-	COLOR = vec4(pigment(c,.78),opacity);
+	COLOR = vec4(c,opacity);
 }

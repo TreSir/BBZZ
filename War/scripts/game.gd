@@ -85,9 +85,6 @@ func _ready():
 	battlefield.layer=-1
 	add_child(battlefield)
 	battlefield.add_child(land)
-	# CanvasLayer breaks inherited filtering at the root.
-	field.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	land.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	fx.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	battlefield.add_child(field)
 	battlefield.add_child(fx)

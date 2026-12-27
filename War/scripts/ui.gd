@@ -62,7 +62,7 @@ func _process(dt):
 		queue_redraw()
 	if game.screen=="prepare" and not game.settings_open:
 		camp.advance(dt,preview)
-		camp.demonstrate(self,dt)
+		camp.update_showcase(self)
 		lineup_drag.advance(dt)
 	report.age=report.age+dt if game.result else 0.
 	if game.screen=="battle":
@@ -89,9 +89,6 @@ func _ready():
 		if not data.model or not data.live_preview:continue
 		var actor=data.model.instantiate()
 		models[id]=actor
-		if id==3:
-			for part in actor.find_children("*","Sprite2D",true,false)+actor.find_children("*","Polygon2D",true,false):
-				if part.material==null:part.material=camp.ignition
 		actor.position=data.preview_position
 		actor.scale=Vector2.ONE*data.preview_scale
 		actor.z_index=-25
@@ -109,7 +106,6 @@ func display_idle(id):
 		var actor=models[id]
 		actor.position=Characters.SETS[id].preview_position
 		actor.scale=Vector2.ONE*Characters.SETS[id].preview_scale
-		if id==3:camp.ignition.set_shader_parameter("progress",0.)
 		actor.process_mode=Node.PROCESS_MODE_INHERIT
 		var player=actor.get_node("AnimationPlayer")
 		player.clear_queue()
@@ -240,15 +236,11 @@ func prepare():
 		var size=image.get_size()*minf(fit.x,fit.y)
 		draw_texture_rect(image,Rect2(bounds.get_center()-size*.5,size),false)
 	if preview>=0:
-		camp.show_contact(self)
 		crest(Vector2(1253,567),244,51)
 		label(1253,578,Rules.UNITS[preview].name,29,LIGHT,true,true,5)
 		plaque(Rect2(1108,600,304,73))
 		label(1290,645,Rules.SKILLS[preview],27,SEPIA,true)
-		var size=87.+camp.hover*9.
-		art("skill_%d"%preview,Rect2(Vector2(1133.5,636.5)-Vector2.ONE*size*.5,Vector2.ONE*size))
-		if camp.hover>.01:
-			draw_arc(Vector2(1134,636),size*.48,-PI*.5,TAU*camp.hover-PI*.5,48,Color(accent(preview),camp.hover),2.,true)
+		art("skill_%d"%preview,Rect2(1090,593,87,87))
 	else:
 		label(1253,579,"点击兵种查看",24,PEARL,true,true,5)
 	plate(Rect2(43,675,397,76),LEATHER,16.)

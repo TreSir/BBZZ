@@ -27,5 +27,5 @@ void fragment(){
 		c*=mix(vec3(1.),vec3(1.,.941,.943),progress);
 		c*=1.-vec3(.52,.435,.27)*occlusion;
 	}
-	COLOR.rgb=pigment(c,.89);
+	COLOR.rgb=c;
 }

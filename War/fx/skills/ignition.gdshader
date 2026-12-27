@@ -34,7 +34,7 @@ void fragment(){
 	result *= mix(vec3(1.),vec3(1.03,.93,.91),tint);
 	if(in_field){
 		float sun=sunlight(vec2(pos.x+battle_pan,ground));
-		result=pigment(result,.94)*(.88+.12*sun);
+		result*=.88+.12*sun;
 		vec3 bounce=realm_light>1.5?vec3(.84,.91,1.):(realm_light>.5?vec3(1.,.34,.05):(meadow_phase<0.?vec3(.56,.74,1.):vec3(.67,.81,.27)));
 		result+=bounce*.105*(1.-smoothstep(.0,.36,h));
 	}

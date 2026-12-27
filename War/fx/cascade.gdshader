@@ -18,6 +18,5 @@ void fragment() {
 		c+=vec3(.48,.38,.25)*ice*streak*(.29+.6*glint+ripple);
 	}
 	float mist = smoothstep(.58,1.,UV.y);
-	c=mix(vec3(dot(c,vec3(.26,.61,.13))),c,.78);
 	COLOR.rgb = mix(c,vec3(.78,.81,1.),.09+.29*mist);
 }

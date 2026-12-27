@@ -3,7 +3,6 @@ render_mode unshaded;
 uniform vec3 pigment: source_color;
 uniform float clock;
 uniform float opening;
-uniform float strike;
 uniform int hero;
 void fragment() {
 	// A soft pool of reflected light behind the character, drawn below all type.
@@ -16,8 +15,8 @@ void fragment() {
 	float rays=pow(max(0.,cos(atan(p.y,p.x+.001)*12.+t*.62)),5.);
 	float rim=abs(r-(100.+opening*78.));
 	float wave=(1.-smoothstep(.2,3.,rim))*opening*(1.-opening)*1.8;
-	float glow=mask*(.24+breath*.08+strike*.27)+wave;
-	glow+=rays*mask*(.051+strike*.19);
+	float glow=mask*(.24+breath*.08)+wave;
+	glow+=rays*mask*.051;
 	vec3 c=mix(vec3(.105,.10,.163),pigment,glow);
 	float alpha=ink+glow*.64;
 	for(int i=0;i<10;i++){
