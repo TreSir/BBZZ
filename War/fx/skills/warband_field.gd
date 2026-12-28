@@ -42,7 +42,7 @@ func add(kind,p,q,dir,duration,tier=0,height=80.,target=null,delay=0.,damage=0):
 	# Keep one detailed instance at overlapping contact points. Commit the
 	# choice at birth so a growing field doesn't change an existing effect.
 	item.compact=false
-	if active.size()>=9 and kind not in ["arrow","seed","blink","number"]:
+	if active.size()>=9 and kind not in ["arrow","seed","blink","number","snowball"]:
 		var at=Vector2(target.x,target.y) if target else q
 		for previous in active:
 			if previous.compact:continue
@@ -107,7 +107,12 @@ func windups(c,actors,interpolation):
 		if not s.pending or s.stun>0.:continue
 		var pace=(1.35 if s.buff>0. else 1.)*(1.15 if s.evo else 1.)
 		var u=1.-maxf(0.,s.wind-interpolation*pace)/Rules.UNITS[s.type].wind
-		if s.type>=4 and s.type<=9:windup(c,s.type,actor.position,s.dir,u,s.special_attack)
+		if s.throwing:
+			var tip=Vector2(-24.,-20.).lerp(Vector2(-17.,-42.),smoothstep(0.,.64,u))
+			tip=tip.lerp(Vector2(1.,-53.),smoothstep(.64,.9,u))
+			tip=tip.lerp(Vector2(21.,-34.),smoothstep(.9,1.,u))
+			snow_orb(c,actor.position+tip*Vector2(s.dir,1.),smoothstep(.0,.52,u))
+		elif s.type>=4 and s.type<=9:windup(c,s.type,actor.position,s.dir,u,s.special_attack)
 		elif s.type==0 or s.type==3 or s.type==10:Melee.windup(c,actor,s,u)
 
 func paint_pass(c,ground,game):
@@ -117,7 +122,7 @@ func paint_pass(c,ground,game):
 		lights=game.spell_lights
 		windups(c,game.all_actors,game.accumulator)
 	for item in active:
-		if ground and item.kind!="blink" and item.kind!="bloom" and item.kind!="stomp":continue
+		if ground and item.kind not in ["blink","bloom","stomp","icebreak"]:continue
 		var t=item.age+game.accumulator
 		if t<0. or t>=item.duration:continue
 		var q=item.end
@@ -125,6 +130,8 @@ func paint_pass(c,ground,game):
 		if absf(q.x-game.cam_display-800.)>1460.:continue
 		if item.compact:
 			if not ground:echo_hit(c,item,q,t/item.duration)
+		elif item.kind in ["snowball","powder","icebreak","cover"]:
+			frontline(c,item,q,t/item.duration,ground)
 		elif not crowded or not paint_cached(c,item,q,t/item.duration,ground):
 			paint_skill(c,item.kind,item.origin,q,t,item.duration,item.side,item.tier,item.height,ground)
 		if not ground and not item.compact and item.damage>=56 and t<.27:
@@ -135,7 +142,7 @@ func echo_hit(c,item:Action,q:Vector2,u:float):
 	var center=q-Vector2(0.,item.height*.47)
 	var color=GOLD
 	match item.kind:
-		"stomp","lance","tusk":color=ICE
+		"stomp","lance","tusk","cover","icebreak","powder":color=ICE
 		"bloom","bud","feather":color=MINT
 		"knife":color=PINK
 	var a=1.-smoothstep(.16,.8,u)
@@ -190,3 +197,56 @@ func missile_art(c,tip,v,n,tier,seed,u,inner,outer):
 		return
 	var key="seed" if seed else ("gold" if tier==2 else ("volley" if tier>0 else "arrow"))
 	IMPACTS.paint(c,SHEET,key,tip,1,u,Vector2.ONE,v.angle())
+
+func snow_orb(c,p:Vector2,size:float):
+	if size<.05:return
+	if not crowded:halo(c,p,Vector2(23,21)*size,Color(ICE,.64))
+	c.draw_circle(p,7.6*size,Color("25539c"),true,-1.,true)
+	c.draw_circle(p,6.4*size,Color("77dfff"),true,-1.,true)
+	c.draw_circle(p-Vector2(1.1,1.6)*size,4.9*size,PEARL,true,-1.,true)
+
+func frontline(c,item:Action,q:Vector2,u:float,ground:bool):
+	var mid=q-Vector2(0.,item.height*.47)
+	var d=item.side
+	var a=1.-smoothstep(.15,1.,u)
+	match item.kind:
+		"snowball":
+			var p=item.origin
+			var lift=clampf(absf(mid.x-p.x)*.32,32.,56.)
+			var tip=p.lerp(mid,u)-Vector2(0.,4.*lift*u*(1.-u))
+			for i in (2 if crowded else 5):
+				var t=maxf(0.,u-(i+1)*.052)
+				var tail=p.lerp(mid,t)-Vector2(0.,4.*lift*t*(1.-t))
+				trail(c,tip,tail,5.-i*.77,Color(ICE,.53))
+				if not crowded:c.draw_circle(tail+Vector2(0.,sin(i*4.+u*12.)*6.),1.7-i*.22,PEARL)
+			snow_orb(c,tip,1.)
+		"powder":
+			glint(c,mid,24.*a,ICE,a,.35+u)
+			for i in (3 if crowded else 8):
+				var v=Vector2.from_angle(i*2.4)*Vector2(d,1.)
+				var point=mid+v*(11.+23.*noise(i))*u+Vector2(0.,18.*u*u)
+				c.draw_circle(point,3.8*a,Color(ICE,a))
+				c.draw_circle(point-Vector2(0,1.),2.6*a,Color(PEARL,a))
+		"cover":
+			var tip=mid+Vector2(11.*d,0.)
+			trail(c,tip,item.origin,2.7*a,Color(ICE,.78*a))
+			sweep(c,tip,Vector2(13,22),(-1.41 if d>0 else 1.73)+u*.4,2.53,2.5*a,Color(ICE,a))
+			glint(c,tip+Vector2(12.*d,0.),12.*a,PEARL,a)
+		"icebreak":
+			var broken=item.tier==1
+			var force=.63 if broken else 1.
+			var col=GOLD if broken else ICE
+			if ground:
+				var r=force*(31.+102.*(1.-pow(1.-u,3.)))
+				halo(c,q,Vector2(r,28.),Color(BLUE,a*.63))
+				sweep(c,q,Vector2(r,r*.24),u*2.,TAU-.12,4.*a,Color(col,a))
+				return
+			var at=q-Vector2(0,47)
+			shine(at,col,a*.81)
+			glint(c,at,50.*a*force,col,a,.26+u)
+			for i in (5 if crowded else 12):
+				var v=Vector2((.15+noise(i))*d,-.31-noise(i+9))*(118.*force)
+				if i%4==0 or broken:v.x*=-.56
+				var p=at+v*u+Vector2(0.,115.*u*u)
+				var length=(13.+noise(i+12)*14.)*a
+				shard(c,p,v.normalized().rotated(u*2.4)*length,4.3*a,BLUE,col,a)

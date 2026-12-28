@@ -1,6 +1,9 @@
 extends RefCounted
 const Tower=preload("res://scripts/tower.gd")
-const SKILLS=["盾墙","突击","星弹连锁","狂暴进化","鼠群壮胆","破甲突刺","疾风连射","影遁","生命祈愿","践踏与破城","嗜血追猎"]
+const SKILLS=["坚壁防线","突击","星弹连锁","狂暴进化","鼠群围攻","破甲突刺","疾风连射","影遁","生命祈愿","冰川推进","嗜血追猎"]
+const RUSH_WIND=.4
+const RUSH_IMPACT=.6
+const RUSH_END=.9
 const CRYSTAL_RANGE=490.
 const CRYSTAL_POWER=64
 const CRYSTAL_RATE=1.15
@@ -89,6 +92,14 @@ class Soldier:
 	var stun:=0.0
 	var strike:=0
 	var shield_bash:=false
+	var guard_started:=-10.
+	var guard_ready:=0.
+	var guard_hit:=-10.
+	var throwing:=false
+	var momentum:=0.
+	var rush_used:=false
+	var rush_time:=-1.
+	var brace_until:=0.
 	var evo:=0
 	var leap:=true
 	var dir:int
@@ -118,6 +129,8 @@ class Soldier:
 	var speed_factor:=1.
 	var rank_scale:=1.
 	var control_factor:=1.
+	func guarding()->bool:
+		return type==0 and age-guard_started<Units.PERKS.guard_duration-.00001
 var wave=0
 var remaining=PERIOD
 var elapsed=0.
@@ -295,9 +308,31 @@ func rally(t):
 	combat_event.emit("skill",t,Vector2.INF,"rally")
 	return true
 
+func covering_guard(s:Soldier)->Soldier:
+	if s.guarding():return s
+	var best:Soldier
+	var depth=Units.PERKS.guard_depth
+	for ally:Soldier in team[s.team]:
+		if ally.type!=0 or ally.dead or not ally.guarding():continue
+		var gap=(ally.x-s.x)*s.dir
+		if gap>0. and gap<=depth and absf(ally.y-s.y)<=Units.PERKS.guard_width:
+			best=ally
+			depth=gap
+	return best
+
 func hurt(s,amount,source,ranged=false):
 	if s.dead:return 0.
-	if ranged and s.type==0 and (not source or UNITS[source.type].attack!="magic"):amount*=Units.PERKS.ranged_taken
+	if ranged and (not source or UNITS[source.type].attack!="magic"):
+		var guard=covering_guard(s)
+		if guard:
+			amount*=1.-(Units.PERKS.guard_self if guard==s else Units.PERKS.guard_ally)
+			guard.guard_hit=guard.age
+			event.emit("intercept",guard,s,0)
+	if s.rush_time>=0. and s.rush_time<RUSH_IMPACT and source and source.type==5:
+		s.rush_time=-1.
+		s.brace_until=0.
+		s.stun=maxf(s.stun,.34)
+		event.emit("break_rush",s,source,0)
 	if s.buff>0:amount*=.75
 	if s.barrier>0:
 		var absorbed=minf(s.barrier,amount)
@@ -352,9 +387,14 @@ func impact(s:Soldier):
 		else:
 			damage_crystal(s,dmg)
 		return
-	if target.dead or absf(target.x-s.x)>data.reach+72:return
+	if target.dead or absf(target.x-s.x)>(Units.PERKS.snow_reach if s.throwing else data.reach)+72:return
 	s.strike+=1
 	var power=Units.damage(s.type,target.type)*scale
+	if s.throwing:
+		var travel=ceilf((absf(target.x-s.x)/680.+.13)/STEP)*STEP
+		bolts.append([s,target,power*Units.PERKS.snow_power,travel,false])
+		event.emit("snowball",s,target,travel)
+		return
 	if s.type==7 and s.strike==1:
 		power*=Units.PERKS.ambush_back if "back" in UNITS[target.type].tags else Units.PERKS.ambush
 	if s.type==6 or s.type==8:
@@ -369,8 +409,7 @@ func impact(s:Soldier):
 		for unit:Soldier in team[enemy]:
 			if unit.dead or absf(unit.x-target.x)>139 or absf(unit.y-target.y)>105:continue
 			if unit!=target:hurt(unit,Units.damage(s.type,unit.type)*scale*.55,s)
-			unit.x=clampf(unit.x+s.dir*unit.control_factor*(16. if unit.type==9 else 52.),GATE,WORLD-GATE)
-			unit.stun=.32*unit.control_factor
+			displace(unit,s.dir*(16. if unit.type==9 else 52.),.32)
 			n+=1
 			if n==6:break
 	if s.type==2:
@@ -380,7 +419,7 @@ func impact(s:Soldier):
 	if s.type==1:
 		if s.strike==1:power*=Units.PERKS.charge
 	if s.type==0 and s.strike%3==0:
-		target.stun=Units.PERKS.bash_stun*target.control_factor
+		displace(target,0.,Units.PERKS.bash_stun)
 		power*=Units.PERKS.bash_power
 	if s.type==3:
 		var more=3 if s.evo else 2
@@ -508,10 +547,59 @@ func march(s:Soldier,step_x:float,dt:float,victim:Soldier):
 	elif not blocker and victim and s.dir*s.x>=s.pass_until and UNITS[s.type].reach<200 and absf(victim.x-s.x)<245. and absf(victim.y-s.y)>56.:
 		s.y=move_toward(s.y,victim.y,dt*58.)
 	s.x+=s.dir*travel
+	if s.type==9 and not s.rush_used:s.momentum=minf(Units.PERKS.rush_distance,s.momentum+travel)
 	var stride:=maxf(travel,absf(s.y-y0))
 	if stride>.1:
 		s.step+=stride*.057
 		s.walk=true
+
+func displace(s:Soldier,dx:float,seconds:float):
+	var factor=s.control_factor*(1.-Units.PERKS.rush_resist if s.brace_until>elapsed else 1.)
+	s.x=clampf(s.x+dx*factor,GATE,WORLD-GATE)
+	s.stun=maxf(s.stun,seconds*factor)
+
+# Three living mice need a melee ally (including another mouse) holding the front.
+func can_throw(s:Soldier,victim:Soldier)->bool:
+	var count=1
+	var pinned=false
+	for u:Soldier in allies_at(s.x):
+		if u==s or u.dead or u.ranged or absf(u.x-s.x)>=124. or absf(u.y-s.y)>=108.:continue
+		if u.type==4:count+=1
+		if (u.x-s.x)*s.dir>0. and absf(u.x-victim.x)<=UNITS[u.type].reach+6. and absf(u.y-victim.y)<=64.:pinned=true
+		if pinned and count>=3:return true
+	return false
+
+func advance_rush(s:Soldier,dt:float):
+	var before=s.rush_time
+	s.rush_time+=dt
+	if before<RUSH_IMPACT:
+		var stride=clampf(s.rush_time-RUSH_WIND,0.,.2)-clampf(before-RUSH_WIND,0.,.2)
+		if stride>0.:
+			var move=stride*280.
+			for foe:Soldier in team[1-s.team]:
+				var gap=(foe.x-s.x)*s.dir
+				if not foe.dead and gap>=0. and absf(foe.y-s.y)<=64.:move=minf(move,maxf(0.,gap-68.))
+			if move>0.:march(s,move,dt,null)
+		if s.rush_time>=RUSH_IMPACT:
+			var count=0
+			var primary:Soldier
+			var nearest=INF
+			for foe:Soldier in team[1-s.team]:
+				var gap=(foe.x-s.x)*s.dir
+				if foe.dead or gap< -18. or gap>132. or absf(foe.y-s.y)>84.:continue
+				if gap<nearest:
+					nearest=gap
+					primary=foe
+				displace(foe,s.dir*Units.PERKS.rush_push*(.4 if foe.type==9 else 1.),.25)
+				count+=1
+				if count==4:break
+			# The leading tusk lands the first normal attack. No free extra strike.
+			if primary:
+				s.strike+=1
+				s.cd=UNITS[9].rate-UNITS[9].wind-(RUSH_END-RUSH_IMPACT)
+				hurt(primary,Units.damage(9,primary.type)*s.strength,s)
+			event.emit("rush_impact",s,null,count)
+	if s.rush_time>=RUSH_END-.00001:s.rush_time=-1.
 
 func update_soldier(s:Soldier,dt:float):
 	if s.dead:return
@@ -536,6 +624,9 @@ func update_soldier(s:Soldier,dt:float):
 		event.emit("evolve",s,null,1)
 	s.walk=false
 	if s.stun>0:return
+	if s.rush_time>=0.:
+		advance_rush(s,dt)
+		return
 	if s.type==8:
 		s.prayer-=dt
 		if s.prayer<=0:heal(s)
@@ -564,6 +655,20 @@ func update_soldier(s:Soldier,dt:float):
 	var distance=absf(victim.x-s.x) if victim else fort_dist
 	if victim and (victim.x-s.x)*s.dir< -data.reach:distance=data.reach
 	var reach=data.reach
+	if s.type==0 and victim and distance<=395. and elapsed>=s.guard_ready:
+		s.guard_started=s.age
+		s.guard_ready=elapsed+Units.PERKS.guard_period
+		event.emit("guard_up",s,null,0)
+	if s.type==9 and not s.rush_used and victim and distance<=150. and absf(victim.y-s.y)<=64.:
+		s.rush_used=true
+		if s.rank_scale==1. and s.strike==0 and s.momentum>=Units.PERKS.rush_distance and (victim.x-s.x)*s.dir>reach*.6:
+			s.rush_time=0.
+			s.brace_until=elapsed+1.4
+			s.pass_y=-1.
+			event.emit("rush",s,victim,0)
+			return
+	var toss=s.type==4 and victim and distance>reach and distance<=Units.PERKS.snow_reach and (victim.x-s.x)*s.dir>0. and absf(victim.y-s.y)<=86. and can_throw(s,victim)
+	if toss:reach=Units.PERKS.snow_reach
 	if s.type==1 and victim and s.leap and distance>reach and distance<(274 if "caster" in UNITS[victim.type].tags else 165):
 		s.leap=false
 		s.x+=s.dir*(distance-reach+3.)
@@ -572,7 +677,7 @@ func update_soldier(s:Soldier,dt:float):
 	if distance<=reach+.001:
 		s.pass_y=-1.
 		s.pass_until=-INF
-		if victim and reach<200 and absf(victim.y-s.y)>64.:
+		if victim and not toss and reach<200 and absf(victim.y-s.y)>64.:
 			s.y=move_toward(s.y,victim.y,dt*58.)
 			s.step+=dt*58.*.057
 			s.walk=true
@@ -582,7 +687,9 @@ func update_soldier(s:Soldier,dt:float):
 			# Keep the selected animation through impact, even off camera.
 			match s.type:
 				0:s.shield_bash=victim!=null and s.strike%3==2
-				4:s.special_attack=s.surround>0
+				4:
+					s.throwing=toss
+					s.special_attack=s.surround>0
 				5:s.special_attack=victim!=null and "large" in UNITS[victim.type].tags
 				6:s.special_attack=victim!=null and s.strike%4==3
 				7:s.special_attack=victim!=null and s.strike==0
@@ -668,7 +775,7 @@ func advance():
 				damage_crystal(shot[0],shot[2])
 			elif not target.dead:
 				var dealt=hurt(target,shot[2],shot[0],true)
-				event.emit("hit",shot[0],target,roundi(dealt))
+				event.emit("snow_hit" if shot[0].type==4 else "hit",shot[0],target,roundi(dealt))
 				if shot[4]:
 					var extra=2
 					for u:Soldier in team[target.team]:

@@ -31,6 +31,8 @@ func run():
 	game.mute=true
 	game.music.stop()
 	var args=OS.get_cmdline_user_args()
+	game.tower.level=1
+	game.tower.roster=[0,1,3,4,6,10]
 	if "--grass" in args:game.tower.level=7
 	game.reset(false)
 	game.countdown=0.
@@ -38,7 +40,6 @@ func run():
 	game.set_scroll(960.)
 	b=game.b
 	b.wave=1
-	b.allowed=[0,1,2,3,4,5,6,7,8,10]
 	b.rng.seed=783
 	var t=int("--mirror" in args)
 	var extra="--extra" in args
@@ -50,6 +51,7 @@ func run():
 		var attacker=unit(t,k,x,578.)
 		var defender=unit(1-t,0 if extra and i==1 else 4,x+attacker.dir*minf(113.,b.UNITS[k].reach-3.),578.)
 		defender.stun=1.8
+		if extra and i==1:defender.guard_started=defender.age
 		if i==1 and not extra:attacker.strike=2
 		if i==2:defender.hp=12. if extra else 210.
 		if i==3 and not extra:attacker.evo=1

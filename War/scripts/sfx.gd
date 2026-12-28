@@ -143,8 +143,14 @@ func battle_event(kind,s,other,camera:float):
 			var key="bash" if s.type==0 and s.shield_bash else HIT[s.type]
 			if s.type==4 and s.surround>0:key="scurry"
 			elif s.type==5 and other.type in [3,9]:key="frost_lance"
-			elif s.ranged and other.type==0:key="block"
 			at(key,other.x,camera)
+		"guard_up":at("shield",s.x,camera,-3.)
+		"intercept":at("block",s.x,camera)
+		"snowball":at("seed",s.x,camera,-3.)
+		"snow_hit":at("paw",other.x,camera,-2.)
+		"rush":at("tusk",s.x,camera)
+		"rush_impact":at("battering",s.x,camera)
+		"break_rush":at("block",s.x,camera)
 		"cannon":at("cannon",BATTLE.GATE if s.team else BATTLE.WORLD-BATTLE.GATE,camera)
 		"defend":at("burst",s.x,camera)
 		"siege":

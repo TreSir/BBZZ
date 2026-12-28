@@ -26,6 +26,8 @@ func run():
 	game.set_process(false)
 	game.mute=true
 	game.music.stop()
+	game.tower.level=1
+	game.tower.roster=[4,5,6,7,8,9]
 	game.reset(false)
 	game.countdown=0.
 	game.follow=false

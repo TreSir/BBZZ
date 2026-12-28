@@ -106,7 +106,7 @@ func sample(actor,t:float):
 		else:
 			var frame=actor.Poses.sample(actor.Poses.FALL,actor.Poses.SPECIAL,portion)
 			if frame!=last_frame:
-				actor.art.frame=frame
+				actor.show_frame(frame)
 				last_frame=frame
 	actor.shadow.self_modulate.a=(.54 if airborne else 1.)*(1.-smoothstep(.09,.57,t))
 	actor.self_modulate.a=1.-smoothstep(.02,.37,t)

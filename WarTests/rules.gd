@@ -156,8 +156,9 @@ func check_legion():
 			expect(b.activate_legion_skill() and not b.activate_legion_skill(),"ward cooldown")
 			expect(is_equal_approx(s.barrier,s.cap*.35),"shield ratio")
 			var initial=s.barrier
+			s.guard_started=s.age
 			b.hurt(s,50.,null,true)
-			expect(s.hp==s.cap and is_equal_approx(s.barrier,initial-30.),"armor before barrier")
+			expect(s.hp==s.cap and is_equal_approx(s.barrier,initial-20.),"raised shield before barrier")
 			b.hurt(s,s.barrier+14.,null)
 			expect(s.hp==s.cap-14. and s.barrier==0.,"overflow")
 			b.shout[0]=0.

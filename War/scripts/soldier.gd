@@ -12,6 +12,14 @@ var wolf_blend=0.
 const WOLF_HEIGHT=704.
 const WOLF_STRIDE=960.
 const COAT=preload("res://fx/coat.gdshader")
+const TECH=200
+const TECH_ATLAS={
+	0:preload("res://art/characters/00_山羊盾卫/动画/战技.png"),
+	4:preload("res://art/characters/04_雪球鼠/动画/战技.png"),
+	9:preload("res://art/characters/09_冰川巨象/动画/战技.png")
+}
+var tech_active=false
+var crest:ColorRect
 var s:RULES.Soldier
 var body=Node2D.new()
 var art=Sprite2D.new()
@@ -104,7 +112,9 @@ func present(alpha:float):
 	# the wind-up between ticks, without showing a hit before simulation impact.
 	if recoil>0. and not falling:settle_impact(damage_age+alpha*RULES.STEP)
 	if not falling and not rig and s.stun<=0. and transform_time<=0.:
-		if s.action>0.:
+		if s.rush_time>=0.:
+			show_frame(rush_frame(s.rush_time+alpha*RULES.STEP))
+		elif s.action>0.:
 			var advance=alpha*RULES.STEP*(1.35 if s.buff>0. else 1.)*(1.15 if s.evo else 1.)
 			var phase=1.-(s.action-advance)/(2.*RULES.UNITS[s.type].wind)
 			phase=minf(.49999,phase) if s.pending else phase
@@ -112,6 +122,7 @@ func present(alpha:float):
 		elif s.walk and flinch<=0. and not (s.type==8 and s.prayer>2.42):
 			show_frame(walk_frame(lerpf(s.previous_step,s.step,alpha)))
 	if dash_fx and dash_fx.visible:dash_fx.present(self,s.age+alpha*RULES.STEP)
+	if not falling and s.type in [0,9]:sample_crest(alpha*RULES.STEP)
 
 var marker:Color
 var grow:=1.
@@ -235,11 +246,13 @@ func setup_shadow(pack):
 
 func recycle():
 	hide()
+	if crest:crest.hide()
 	if dash_fx:dash_fx.hide()
 	if rage_fx:rage_fx.hide()
 	s=null
 
 func reuse(unit):
+	if crest:crest.hide()
 	if falling and defeat:defeat.reset_actor(self)
 	art.material=materials[0]
 	if dash_fx:
@@ -312,15 +325,48 @@ func update_rage():
 	rage_fx.coat.set_shader_parameter("rally",float(s.buff>0.))
 	rage_fx.coat.set_shader_parameter("tint",float(s.team))
 
+func sample_crest(subtick:float):
+	var shield=s.type==0
+	var t=s.age-s.guard_started+subtick if shield else s.rush_time+(subtick if s.stun<=0. else 0.)
+	var length=RULES.Units.PERKS.guard_duration if shield else RULES.RUSH_END
+	if t<0. or t>=length:
+		if crest:crest.hide()
+		return
+	if not crest:
+		crest=ColorRect.new()
+		crest.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		crest.size=Vector2(86,114) if shield else Vector2(272,150)
+		crest.position=Vector2(5,-97) if shield else Vector2(-112,-127)
+		crest.material=ShaderMaterial.new()
+		crest.material.shader=preload("res://fx/skills/frontline.gdshader")
+		crest.material.set_shader_parameter("wall",shield)
+		body.add_child(crest)
+	crest.show()
+	crest.material.set_shader_parameter("phase",Vector3(t,length-t,s.age+subtick-s.guard_hit))
+
 func show_frame(frame:int):
 	if frame!=last_pose:
-		art.frame=frame
+		if tech_active!=(frame>=TECH):
+			tech_active=frame>=TECH
+			var sheet=TECH_ATLAS[s.type] if tech_active else Characters.SETS[s.type].battle
+			for sprite in [shadow,art]:
+				sprite.frame=0
+				sprite.texture=sheet
+				sprite.hframes=6 if tech_active else Poses.columns(s.type)
+				sprite.vframes=(4 if s.type==4 else 6) if tech_active else Poses.ROWS
+		art.frame=frame-TECH if tech_active else frame
 		last_pose=frame
 
+func rush_frame(t:float)->int:
+	var frame=Poses.sample(0,36,t/RULES.RUSH_END)
+	return TECH+(mini(frame,23) if s.rush_time<RULES.RUSH_IMPACT else maxi(frame,24))
+
 func walk_frame(distance:float)->int:
+	if s.guarding():return TECH+16+Poses.sample(0,20,fposmod(distance/(stride_length*.057),1.))
 	return Poses.sample(Poses.WALK,Poses.ATTACK,fposmod(distance/(stride_length*.057),1.))
 
 func strike_frame(attack:float)->int:
+	if s.throwing:return TECH+Poses.sample(0,24,attack)
 	if s.siege_attack:return Poses.sample(Poses.END,Poses.SIEGE_END,attack)
 	if s.shield_bash or dashing or s.special_attack:return Poses.sample(Poses.SPECIAL,Poses.END,attack)
 	return Poses.sample(Poses.ATTACK,Poses.HURT,attack)
@@ -334,6 +380,7 @@ func combat_frame(dt,attack):
 	# Bake the impact marker onto the first frame where damage has landed.
 	# The yeti connects 1/3 into its punch, the fox halfway through the slash.
 	flinch=maxf(0.,flinch-dt)
+	if s.rush_time>=0.:return rush_frame(s.rush_time)
 	if last_hp>s.hp and flinch<=0. and s.action<=0.:flinch=Poses.HURT_TIME
 	if transform_time>0.:
 		transform_time=maxf(0.,.56-(s.age-evolved_at))
@@ -343,6 +390,9 @@ func combat_frame(dt,attack):
 		flinch=0.
 		return attack_pose(attack)
 	if s.stun>0.:return Poses.HURT+2
+	if s.guarding() and not s.walk:
+		var age=s.age-s.guard_started
+		return TECH+Poses.sample(0,16,minf(age,RULES.Units.PERKS.guard_duration-age)/.28)
 	# A prayer may coincide with a seed cast. Keep the release readable,
 	# then pick up the blessing on the simulation clock.
 	if s.type==8 and s.prayer>2.42:
@@ -419,6 +469,7 @@ func sync(dt,boosted):
 		var pose=combat_frame(dt,attack)
 		if dashing and s.action<=0. and not s.pending:dashing=false
 		show_frame(pose)
+		if s.type in [0,9]:sample_crest(0.)
 	status(dt)
 	if s.flash!=last_flash or boosted!=last_boost:
 		last_flash=s.flash
@@ -470,6 +521,7 @@ func fall(source=null):
 	# Offscreen troops can die before their last movement tick was presented.
 	if not visible:sync(0.,s.buff>0.)
 	falling=true
+	if crest:crest.hide()
 	body.skew=0.
 	bar.hide()
 	if dash_fx:dash_fx.hide()

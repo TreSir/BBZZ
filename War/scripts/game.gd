@@ -808,9 +808,17 @@ func on_event(kind,s,other,value):
 			elif s.type==10:melee_hit("bite",other,s.dir,.24,value)
 			elif s.type==1:melee_hit("saber",other,s.dir,.29,value)
 			else:melee_hit("strike",other,s.dir,.26,value)
-			# Only ranged soldier hits receive the goat's passive damage reduction.
-			if other.type==0 and s.type==6 and not other.dead:
-				melee_hit("parry",other,other.dir,.30,0)
+		"intercept":
+			melee_at("parry",Vector2(s.x+53.*s.dir,s.y-41.),s.dir,.30,0)
+			if other!=s:warband.add("cover",Vector2(s.x+35.*s.dir,s.y-40.),Vector2.ZERO,s.dir,.32,0,Battle.UNITS[other.type].size,other)
+		"snowball":
+			warband.add(kind,Vector2(s.x+21.*s.dir,s.y-34.),Vector2.ZERO,s.dir,value,0,Battle.UNITS[other.type].size*other.rank_scale*(1.2 if other.evo else 1.),other)
+		"snow_hit":
+			warband.add("powder",Vector2.ZERO,Vector2(other.x,other.y),s.dir,.28,0,Battle.UNITS[other.type].size*other.rank_scale*(1.2 if other.evo else 1.))
+		"rush_impact","break_rush":
+			var point=Vector2(s.x+83.*s.dir,s.y)
+			warband.add("icebreak",Vector2(s.x,s.y),point,s.dir,.54,int(kind=="break_rush"))
+			if shake and value>0 and absf(point.x-cam_display-800.)<850. and seconds-strike_time>.54:strike_time=seconds
 		"rend":melee_hit("rend",other,s.dir,.42,0)
 		"bolt":cast_spell(s,other,value)
 		"arrow","seed":

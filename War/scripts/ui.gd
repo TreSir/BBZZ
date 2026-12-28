@@ -597,7 +597,8 @@ func unit_info(k,unit,x,y):
 	for armor in Rules.Units.ARMOR:damage.append(roundi(Rules.Units.against(k,armor)*power))
 	stat_cell(left+row*2,"attack","轻中重","%d/%d/%d"%damage)
 	stat_cell(right+row*2,"interval","攻击间隔","%.2f 秒"%interval)
-	stat_cell(left+row*3,"range","射程",d.reach)
+	var throwing=k==4 and unit and unit.throwing and unit.action>0.
+	stat_cell(left+row*3,"range","投掷射程" if throwing else "射程",int(Rules.Units.PERKS.snow_reach) if throwing else d.reach)
 	stat_cell(right+row*3,"speed","移速",roundi(d.speed*speed*(unit.speed_factor if unit else 1.)))
 	var traits=Rules.Units.traits_for(d)
 	var step=minf(105.,490./traits.size())
@@ -607,8 +608,17 @@ func unit_info(k,unit,x,y):
 		label(tx+step*.5-2,y+303,traits[i],17,AQUA if i==0 else PEARL,true)
 	sheet(Rect2(x+19,y+323,490,98),11.)
 	art("skill_%d"%k,Rect2(x+31,y+337,70,70))
-	label(x+115,y+352,Rules.SKILLS[k],21,SEPIA)
+	var skill=Rules.SKILLS[k]
+	if unit:
+		if unit.guarding():skill+="  ·  举盾 %.1f 秒"%maxf(.1,Rules.Units.PERKS.guard_duration-unit.age+unit.guard_started)
+		elif throwing:skill+="  ·  投掷中"
+		elif k==9 and unit.rank_scale==1.:
+			if unit.rush_time>=0.:skill+="  ·  冲阵中"
+			elif not unit.rush_used:skill+="  ·  蓄势 %d%%"%int(100.*unit.momentum/Rules.Units.PERKS.rush_distance)
+	label(x+115,y+352,skill,21,SEPIA)
 	var desc=d.desc
+	if k==9 and unit and unit.rank_scale>1.:
+		desc="象王以大地震击攻击预警区。每三击践踏，攻城伤害三倍。"
 	if k==3 and unit:
 		desc="已进化，重拳范围和伤害提升。" if evolved else "已存活 %d / %d 秒，参与击杀 %d / %d。"%[int(unit.age),Rules.Units.PERKS.evolve_seconds,unit.credit,Rules.Units.PERKS.evolve_kills]
 	if font.get_string_size(desc,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x>378:
