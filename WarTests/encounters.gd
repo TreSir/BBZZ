@@ -63,7 +63,7 @@ func _initialize():
 		b.press(2)
 		b.release()
 		expect(b.legion_skill==key and b.leaders[0]==key,"active equipped")
-		expect(b.team[0][0].cap==(347 if key=="rally" else 310),"front passive")
+		expect(b.team[0][0].cap==roundi(Battle.UNITS[0].hp*(1.12 if key=="rally" else 1.)),"front passive")
 		expect(is_equal_approx(b.team[0][1].strength,1.1 if key=="bastion" else 1.),"range passive")
 		expect(b.cannon_power[0]==(80 if key=="ward" else 64) and b.cannon_power[1]==64,"cannon passive")
 		var money=b.gold[0]

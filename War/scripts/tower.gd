@@ -6,12 +6,12 @@ const Catalog=preload("res://scripts/unit_rules.gd")
 const SLOTS=8
 const DEFAULT=[0,1,2,3,4,5,6,7]
 const STAGES=[
-	{"title":"松林哨口","style":"鼠群突袭","intel":"雪球鼠成群冲锋，狐面剑士紧随其后。","advice":"盾卫保护法师，等敌兵密集再派雪怪。","plan":[4,4,4,1,4,4,1,4,1,1],"start":360,"loadout":[0,2,3,1,4,6]},
-	{"title":"鹿角隘道","style":"重盾枪阵","intel":"盾卫挡箭，鹿枪兵隔排攻击大型单位。","advice":"法师先打重甲，剑士趁缺口切入。","plan":[0,0,5,5,1,0,5,1,5,4],"start":435,"loadout":[0,2,1,6,4,8]},
-	{"title":"落羽长桥","style":"精英 · 穿云箭雨","encounter":"elite","intel":"盾卫掩护弓手连射，灵羊在后方治疗。","advice":"先派盾卫挡箭，再用暗影鼬偷袭后排。","plan":[0,0,6,6,6,8,6,1,6],"start":495,"loadout":[0,7,1,6,2,8]},
-	{"title":"月影营地","capacity":6,"loot":{"tag":"flanker","gold":12,"limit":5},"style":"突袭 · 六位出战","intel":"剑士和暗影鼬交替突袭，专找远程单位。","advice":"让雪怪顶住近战，少量多次补后排。","plan":[1,1,4,4,7,1,7,0,2,1],"start":540,"loadout":[3,0,4,1,5,8]},
-	{"title":"白铃雪谷","style":"雪怪续航","intel":"灵羊保护小雪怪，拖得越久越容易进化。","advice":"鹿枪兵限制雪怪，暗影鼬优先解决治疗。","plan":[3,3,8,0,2,1,8,3,4],"start":600,"loadout":[0,5,7,2,6,1,8]},
-	{"title":"冰冠王座","style":"首领 · 象王攻城","encounter":"boss","intel":"巨象领军，法师和弓手掩护，灵羊随队。","advice":"保住鹿枪兵，等双方接战后发动战吼。","plan":[9,5,2,8,6,1,0,7,3,4],"start":560,"loadout":[0,5,2,8,3,7]}
+	{"title":"松林哨口","style":"鼠群突袭","intel":"雪球鼠成群冲锋，狐面剑士紧随其后。","advice":"盾卫保护法师，等敌兵密集再派雪怪。","plan":[4,4,4,1,4,4,1,4,1,1],"profile":"intro","loadout":[0,2,3,1,4,6]},
+	{"title":"鹿角隘道","style":"重盾枪阵","intel":"盾卫挡箭，鹿枪兵隔排攻击大型单位。","advice":"法师先打重甲，剑士趁缺口切入。","plan":[0,5,4,1,5,0,1,4,5,4],"profile":"lesson","loadout":[0,2,5,7,1,6]},
+	{"title":"落羽长桥","style":"精英 · 穿云箭雨","encounter":"elite","intel":"盾卫掩护弓手连射，灵羊在后方治疗。","advice":"先派盾卫挡箭，再用暗影鼬偷袭后排。","plan":[0,0,6,6,6,8,6,1,6],"profile":"elite","loadout":[0,7,1,6,2,8]},
+	{"title":"月影营地","capacity":6,"loot":{"tag":"flanker","gold":12,"limit":5},"style":"突袭 · 六位出战","intel":"剑士和暗影鼬交替突袭，专找远程单位。","advice":"让雪怪顶住近战，少量多次补后排。","plan":[1,7,1,7,4,7,1,0,7,1],"profile":"raid","loadout":[3,0,4,1,5,8]},
+	{"title":"白铃雪谷","style":"雪怪续航","intel":"灵羊保护小雪怪，拖得越久越容易进化。","advice":"鹿枪兵限制雪怪，暗影鼬优先解决治疗。","plan":[3,0,8,4,2,1,3,5,4],"profile":"trial","loadout":[0,5,7,2,6,1,8]},
+	{"title":"冰冠王座","style":"首领 · 象王攻城","encounter":"boss","intel":"巨象领军，法师和弓手掩护，灵羊随队。","advice":"保住鹿枪兵，等双方接战后发动战吼。","plan":[9,7,6,2,8,5,0,1,7,2,6,3,4],"profile":"boss","loadout":[0,5,2,8,3,7]}
 ]
 const SPRING_TITLES=["新芽哨站","花篱隘道","溪畔石桥","风车庄园","铃兰牧场","春晖王城"]
 
@@ -49,10 +49,25 @@ static func stage(level:int):
 	return data
 static func chapter(level:int)->int:
 	return int((level-1)/float(STAGES.size()))
+# Tune the encounter's opening separately from its ability to sustain reinforcements.
+# Progress is based on completed chapters, independent of the number of maps available.
+static var curve=Catalog.table("difficulty")
+
+static func difficulty(level:int)->Dictionary:
+	var profile=curve.profiles[STAGES[(level-1)%STAGES.size()].profile]
+	var completed=chapter(level)
+	var progress=completed/(completed+float(curve.half_chapters))
+	return {
+		"opening":roundi(profile.opening+profile.extra_opening*progress),
+		"pay":roundi(profile.pay+profile.extra_pay*progress),
+		"strength":1.+curve.max_stat_bonus*progress
+	}
+
 static func funds(level:int)->int:
-	return stage(level).start+mini(600,chapter(level)*45)
+	return difficulty(level).opening
+
 static func strength(level:int)->float:
-	return 1.+.05*chapter(level)
+	return difficulty(level).strength
 
 var unlocked=1
 var free_select:bool=ProjectSettings.get_setting("testing/free_select",false)

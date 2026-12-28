@@ -1,0 +1,42 @@
+{
+  "half_chapters": 4,
+  "max_stat_bonus": 0.22,
+  "profiles": {
+    "intro": {
+      "opening": 360,
+      "pay": 360,
+      "extra_opening": 200,
+      "extra_pay": 150
+    },
+    "lesson": {
+      "opening": 420,
+      "pay": 390,
+      "extra_opening": 145,
+      "extra_pay": 90
+    },
+    "elite": {
+      "opening": 495,
+      "pay": 460,
+      "extra_opening": 200,
+      "extra_pay": 130
+    },
+    "raid": {
+      "opening": 485,
+      "pay": 455,
+      "extra_opening": 160,
+      "extra_pay": 105
+    },
+    "trial": {
+      "opening": 560,
+      "pay": 520,
+      "extra_opening": 180,
+      "extra_pay": 110
+    },
+    "boss": {
+      "opening": 680,
+      "pay": 585,
+      "extra_opening": 230,
+      "extra_pay": 145
+    }
+  }
+}

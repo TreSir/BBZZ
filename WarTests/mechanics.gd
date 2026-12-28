@@ -49,7 +49,7 @@ func _initialize():
 	b.release()
 	var fox=b.team[0][1]
 	fox.x=950
-	expect(guard.cap==465 and fox.cap==112,"additive tagged modifiers")
+	expect(guard.cap==roundi(Battle.UNITS[0].hp*1.5) and fox.cap==Battle.UNITS[1].hp,"additive tagged modifiers")
 	b.shout[0]=0.
 	expect(not b.activate_legion_skill() and not b.activate_legion_skill(Vector2(3200,520)) and b.shout[0]==0,"no point or empty field")
 	expect(b.activate_legion_skill(Vector2(guard.x,guard.y)) and guard.barrier>0 and fox.barrier==0,"point radius")

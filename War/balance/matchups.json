@@ -10,14 +10,14 @@
     "heavy": 0.46
   },
   "pierce": {
-    "light": 1.15,
-    "medium": 1.0,
+    "light": 1.23,
+    "medium": 1.1,
     "heavy": 0.45
   },
   "magic": {
-    "light": 0.8,
+    "light": 0.72,
     "medium": 0.9,
-    "heavy": 2.2
+    "heavy": 2.06
   },
   "siege": {
     "light": 1.0,

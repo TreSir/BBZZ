@@ -34,7 +34,7 @@ static func validate():
 		for armor in ARMOR:
 			if not MATRIX.get(kind) is Dictionary or not positive(MATRIX[kind],armor):
 				errors.append("matchups.%s.%s"%[kind,armor])
-	for key in ["anti_large", "ranged_taken", "siege_bonus", "execute", "ambush", "charge", "vs_caster", "evolve_seconds", "evolve_kills", "evolve_health", "evolve_power", "evolve_speed", "swarm_speed", "swarm_cap", "execute_threshold", "kill_heal", "chain_ratio", "bash_stun", "bash_power"]:
+	for key in ["anti_large", "ranged_taken", "siege_bonus", "execute", "ambush", "charge", "vs_caster", "evolve_seconds", "evolve_kills", "evolve_health", "evolve_power", "evolve_speed", "swarm_speed", "swarm_cap", "execute_threshold", "kill_heal", "chain_ratio", "bash_stun", "bash_power", "heal_primary", "heal_secondary", "heal_repeat", "evolve_splash", "ambush_reach", "ambush_back", "splash"]:
 		if not positive(PERKS,key,key in ["evolve_kills","evolve_health","swarm_cap"]):errors.append("traits."+key)
 	if BASE.size()!=11 or ECONOMY.size()!=BASE.size():errors.append("units/economy count")
 	for i in BASE.size():

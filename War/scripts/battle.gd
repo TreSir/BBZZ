@@ -145,6 +145,7 @@ var route_index=0
 var cannons=[]
 var allowed=Tower.DEFAULT.duplicate()
 var automatic_enemy=true
+var enemy_strength=1.
 var ai_timer=0.
 var evolved=[0,0]
 var kills=[0,0]
@@ -182,8 +183,10 @@ func configure(floor_id:int,roster:Array,skill:String="",effects:Array=[],comman
 	allowed=Tower.deployed(level,roster)
 	loot=stage.get("loot",{})
 	if automatic_enemy:
-		gold[1]=Tower.funds(level)
-		income[1]=mini(MAX_INCOME,Tower.funds(level))
+		var difficulty=Tower.difficulty(level)
+		gold[1]=difficulty.opening
+		income[1]=mini(MAX_INCOME,difficulty.pay)
+		enemy_strength=difficulty.strength
 	for side in 2:
 		equip_leader(side,commanders[side] if side<commanders.size() else "",effects)
 
@@ -266,7 +269,7 @@ func recruit(t):
 	s.y=451+s.row*41+rng.randf_range(-4,4)
 	s.x=GATE if t==0 else WORLD-GATE
 	s.previous=Vector2(s.x,s.y)
-	s.strength=Tower.strength(level) if t==1 else 1.
+	s.strength=enemy_strength if t==1 else 1.
 	var hp_scale=s.strength
 	if not stat_cache[t].is_empty():
 		var stats=stat_cache[t][k]
@@ -352,7 +355,8 @@ func impact(s:Soldier):
 	if target.dead or absf(target.x-s.x)>data.reach+72:return
 	s.strike+=1
 	var power=Units.damage(s.type,target.type)*scale
-	if s.type==7 and s.strike==1:power*=Units.PERKS.ambush
+	if s.type==7 and s.strike==1:
+		power*=Units.PERKS.ambush_back if "back" in UNITS[target.type].tags else Units.PERKS.ambush
 	if s.type==6 or s.type==8:
 		var travel=absf(target.x-s.x)/835.+.06
 		for i in (3 if s.type==6 and s.strike%4==0 else 1):
@@ -384,7 +388,7 @@ func impact(s:Soldier):
 		for unit in team[enemy]:
 			if unit==target or unit.dead:continue
 			if absf(unit.x-target.x)<radius and absf(unit.y-target.y)<radius*.8:
-				hurt(unit,Units.damage(s.type,unit.type)*scale*(.56 if s.evo else .44),s)
+				hurt(unit,Units.damage(s.type,unit.type)*scale*(Units.PERKS.evolve_splash if s.evo else Units.PERKS.splash),s)
 				more-=1
 				if more==0:break
 	if s.type==10 and target.hp<=target.cap*Units.PERKS.execute_threshold:
@@ -416,8 +420,10 @@ func heal(s:Soldier):
 			group.append(u)
 			if group.size()==3:break
 	for u:Soldier in group:
-		var amount=(46. if u==patient else 26.)*(.35 if elapsed-u.treated<2.4 else 1.)
-		u.hp=minf(u.cap,u.hp+amount)
+		var power=Units.PERKS.heal_primary if u==patient else Units.PERKS.heal_secondary
+		if elapsed-u.treated<2.4:power*=Units.PERKS.heal_repeat
+		var amount=minf(u.cap-u.hp,power)
+		u.hp+=amount
 		u.treated=elapsed
 		event.emit("heal",u,s,amount)
 
@@ -445,7 +451,7 @@ func find_enemy(s:Soldier)->Soldier:
 		for u:Soldier in team[1-s.team]:
 			if u.dead or "back" not in UNITS[u.type].tags:continue
 			var gap=(u.x-s.x)*s.dir
-			if gap>far and gap<548. and absf(u.y-s.y)<=164.:
+			if gap>far and gap<Units.PERKS.ambush_reach and absf(u.y-s.y)<=164.:
 				target=u
 				far=gap
 		if far>0.:
