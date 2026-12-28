@@ -840,6 +840,9 @@ func on_event(kind,s,other,value):
 		"arrow","seed":
 			var aim=Vector2.ZERO if other else land.towers[1-s.team].aim(3.+seconds+value,s.id)
 			warband.projectile(s,other,value,aim)
+		"pinions":
+			var h=Battle.UNITS[other.type].size*other.rank_scale*(1.2 if other.evo else 1.)
+			warband.add(kind,Vector2(s.x,s.y),Vector2(other.x,other.y),s.dir,.43,0,h)
 		"heal":
 			if other and other.type==8:
 				warband.add("bloom",Vector2(other.x,other.y),Vector2.ZERO,other.dir,.83,0,Battle.UNITS[s.type].size,s)

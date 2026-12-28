@@ -171,6 +171,7 @@ func paint(c,under:bool):
 			c.draw_circle(Vector2.ZERO,radius*.63,Color("20163650"),true,-1.,true)
 			c.draw_set_transform(Vector2.ZERO)
 	else:
+		fx.feathers.clear()
 		fx.windup(c,unit,hero.position,1,1.+u/Rules.UNITS[unit].wind,true)
 	match unit:
 		4:fx.paint_skill(c,"club",origin,goal,u,.28,1,2,h,under)
@@ -180,6 +181,7 @@ func paint(c,under:bool):
 				var age=u-.105*i
 				fx.paint_skill(c,"arrow",origin,goal,age,flight,1,i+1,h,under)
 				fx.paint_skill(c,"feather",origin,goal,age-flight,.26,1,0,h,under)
+				if i==2:fx.paint_skill(c,"pinions",origin,goal,age-flight,.43,1,0,h,under)
 		7:
 			fx.paint_skill(c,"blink",Vector2(-118,0),origin,u+.32,.45,1,1,h,under)
 			fx.paint_skill(c,"knife",origin,goal,u,.36,1,1,h,under)

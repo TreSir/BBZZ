@@ -81,10 +81,13 @@ func run():
 				game.set_battle_paused(false)
 			if frame==[17,21,32,15,21,43][id-4]:
 				root.get_texture().get_image().save_png(OS.get_environment("TEMP")+"/bbzz-fight"+str(id)+".png")
+			if id==6 and frame in [12,36,60] and "--capture" in OS.get_cmdline_user_args():
+				root.get_texture().get_image().save_png(OS.get_environment("TEMP")+"/bbzz-volley-"+str(frame)+".png")
 		var wanted=["club","lance","arrow","blink","bloom","stomp"][id-4]
 		print(id," special ",special," events ",seen.keys()," shots ",shots)
 		if not special or not seen.has(wanted):failures.append(wanted)
 		if id==6 and shots!=[1,2,3]:failures.append("volley")
+		if id==6 and not seen.has("pinions"):failures.append("third arrow wings")
 		if id==7 and not seen.has("knife"):failures.append("knife")
 	# A gate ram must not use the third-strike stomp, even with a primed combo.
 	for team in 2:

@@ -469,7 +469,9 @@ func impact(s:Soldier):
 	if s.type==6 or s.type==8:
 		var travel=absf(target.x-s.x)/835.+.06
 		for i in (3 if s.type==6 and s.strike%4==0 else 1):
-			bolts.append([s,target,power,travel+i*.105,false])
+			var shot=[s,target,power,travel+i*.105,false]
+			if i==2:shot.append("pinions")
+			bolts.append(shot)
 			event.emit("arrow" if s.type==6 else "seed",s,target,travel+i*.105)
 		return
 	if s.type==9 and s.strike%3==0:
@@ -858,6 +860,8 @@ func advance():
 				if shot[0].type==PANDA:hit="pop"
 				elif shot[0].type==DRUMMER:hit="beat_hit"
 				event.emit(hit,shot[0],target,roundi(dealt))
+				if shot.size()>5 and shot[5]=="pinions":
+					event.emit("pinions",shot[0],target,0)
 				if shot[4]:
 					var extra=2
 					for u:Soldier in team[target.team]:

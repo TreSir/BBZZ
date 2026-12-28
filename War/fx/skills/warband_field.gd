@@ -29,6 +29,7 @@ func give_back(i):
 	pool.append(item)
 
 func clear():
+	feathers.clear()
 	while not active.is_empty():give_back(active.size()-1)
 
 func advance(step):
@@ -126,6 +127,7 @@ func paint_pass(c,ground,game):
 	spring=game.land.spring
 	crowded=active.size()>18 or game.all_actors.size()>90
 	if not ground:
+		feathers.clear()
 		lights=game.spell_lights
 		windups(c,game.all_actors,game.accumulator)
 	for item in active:
@@ -154,7 +156,7 @@ func echo_hit(c,item:Action,q:Vector2,u:float):
 	var color=GOLD
 	match item.kind:
 		"stomp","lance","tusk","cover","icebreak","powder":color=ICE
-		"bloom","bud","feather":color=MINT
+		"bloom","bud","feather","pinions":color=MINT
 		"knife":color=PINK
 	var a=1.-smoothstep(.16,.8,u)
 	if item.kind=="bloom":

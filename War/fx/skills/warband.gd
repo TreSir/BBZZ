@@ -5,6 +5,8 @@ extends "res://fx/skills/brush.gd"
 const Impact=preload("res://scripts/impact_fx.gd")
 const Poses=preload("res://scripts/poses.gd")
 const Catalog=preload("res://scripts/character_catalog.gd")
+const WindFeather=preload("res://fx/skills/wind_feather.gd")
+var feathers=WindFeather.new()
 const ICE=Color("63faff")
 const BLUE=Color("1365df")
 const PEARL=Color("fffced")
@@ -19,6 +21,9 @@ const INK=Color("221139")
 var spring=false
 var crowded=false
 var lights
+
+func _exit_tree():
+	feathers.release()
 
 func shine(p:Vector2,tint:Color,strength:float):
 	if lights:lights.cast(p,tint,strength)
@@ -69,12 +74,7 @@ func windup(c,id:int,p:Vector2,d:int,u:float,empowered:bool):
 					var v=Vector2.from_angle(i*TAU/3.+u*2.)
 					shard(c,q+v*(6.+26.*(1.-u)),v*6.,2.,BLUE,ICE,radius)
 		6:
-			var q=p+Vector2(d*18.,-43.)
-			glint(c,q,13.*radius,MINT,radius,u*2.)
-			if empowered:
-				for i in 3:
-					var v=Vector2.from_angle(TAU*i/3.+u*2.)
-					trail(c,q+v*(1.-u)*38.,q+v*(1.-u)*68.,2.3,Color(GOLD,radius))
+			WindFeather.draw_bow(self,c,p,d,u,empowered)
 		7:
 			if empowered:
 				var q=p+Vector2(d*15.,-46.)
@@ -110,6 +110,7 @@ func paint_skill(c,kind:String,p:Vector2,q:Vector2,age:float,duration:float,d:in
 			"lance":lance(c,p,mid,d,u,tier>0)
 			"arrow","seed":missile(c,p,mid,d,u,tier,kind=="seed")
 			"feather","bud":leaves(c,mid,d,u,kind=="bud")
+			"pinions":WindFeather.burst(self,c,mid,d,u)
 			"knife":knife(c,mid,d,u,tier>0)
 			"tusk":tusk(c,mid,d,u,tier>0)
 
@@ -181,9 +182,11 @@ func lance(c,p,q,d,u,breaker):
 # The rabbit's three releases use the shot delay supplied by the combat clock.
 # Height changes without changing the landing point or flight duration.
 func missile(c,p,q,d,u,tier,seed):
-	var bow=p+Vector2(d*(46. if seed else 29.),-55. if seed else -43.)
-	var peak=[47.,48.,94.,21.][tier] if not seed else 28.
+	var bow=p+Vector2(d*(46. if seed else 29.),-55. if seed else -38.)
+	var peak=[47.,55.,112.,16.][tier] if not seed else 28.
 	peak*=clampf(bow.distance_to(q)/142.,.19,1.)
+	if not seed and (not crowded or tier>0):
+		feathers.ribbon(c,bow,q,peak,u,tier)
 	var tip=bow.lerp(q,u)-Vector2(0.,peak*sin(PI*u))
 	var flight=q-bow-Vector2(0.,peak*PI*cos(u*PI))
 	var v=flight.normalized() if flight.length_squared()>.1 else Vector2(d,0)
@@ -192,6 +195,9 @@ func missile(c,p,q,d,u,tier,seed):
 	var inner=GOLD if tier==2 or seed else MINT
 	var flash=1.-smoothstep(.03,.39,u)
 	glint(c,bow,17.,inner,flash,u*6.)
+	if not seed and tier>0 and not crowded and flash>.02:
+		var launch=1.-flash
+		sweep(c,bow+Vector2(d*16.*launch,0.),Vector2(6.,16.)*(.55+launch),.25,PI*1.89,1.9*flash,Color(inner,flash),v.angle())
 	missile_art(c,tip,v,n,tier,seed,u,inner,outer)
 	if not crowded and (tier or seed):
 		for i in 4:
@@ -203,7 +209,7 @@ func missile(c,p,q,d,u,tier,seed):
 
 func missile_art(c,tip,v,n,tier,seed,u,inner,outer):
 	halo(c,tip,Vector2.ONE*(26. if seed else 18.),Color(inner,.81))
-	var tail=tip-v*77.
+	var tail=tip-v*(77. if seed else 34.)
 	trail(c,tip,tail,6.6,Color(outer,.73))
 	trail(c,tip,tail,3.3,inner)
 	if seed:
