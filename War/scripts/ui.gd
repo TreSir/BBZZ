@@ -612,6 +612,8 @@ func unit_info(k,unit,x,y):
 	if unit:
 		if unit.guarding():skill+="  ·  举盾 %.1f 秒"%maxf(.1,Rules.Units.PERKS.guard_duration-unit.age+unit.guard_started)
 		elif throwing:skill+="  ·  投掷中"
+		elif k in [Rules.PANDA,Rules.DRUMMER]:
+			skill+="  ·  "+("蓄力中" if unit.special_attack and unit.pending else "还差 %d 击"%(3-unit.strike%3))
 		elif k==9 and unit.rank_scale==1.:
 			if unit.rush_time>=0.:skill+="  ·  冲阵中"
 			elif not unit.rush_used:skill+="  ·  蓄势 %d%%"%int(100.*unit.momentum/Rules.Units.PERKS.rush_distance)

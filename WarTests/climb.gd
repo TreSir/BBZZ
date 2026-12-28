@@ -9,7 +9,7 @@ func _initialize():
 		b.start()
 		b.rng.seed=824
 		b.press(roster[0])
-		var count=[0,0,0,0,0,0,0,0,0,0]
+		var count=Sim.blank_roster()
 		var fired=[0,0]
 		b.event.connect(func(kind,s,other,v):
 			if kind=="spawn" and s.team==1:count[s.type]+=1

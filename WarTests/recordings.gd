@@ -17,7 +17,7 @@ func test():
 	game.audio_path="user://sfx_recording_test.cfg"
 	game.tower.save_path="user://sfx_recording_tower.cfg"
 	game.tower.level=1
-	game.tower.roster=game.Tower.DEFAULT.duplicate()
+	game.tower.roster=[0,1,2,3,6,9,11,12]
 	var old=ConfigFile.new()
 	old.set_value("audio","music_mute",false)
 	old.save(game.audio_path)
@@ -38,7 +38,7 @@ func test():
 		mix.play(key)
 		expect(mix.next_allowed.has(key),"play "+key)
 	mix.stop_all()
-	expect(count==53,"clip count")
+	expect(count==57,"clip count")
 	var mouse={"x":800.,"type":4,"surround":2,"ranged":false}
 	var lance={"x":800.,"type":5,"ranged":false}
 	var archer={"x":800.,"type":6,"strike":4}
@@ -47,7 +47,10 @@ func test():
 		["hit",mouse,lance,"scurry"], ["hit",lance,mammoth,"frost_lance"],
 		["arrow",archer,lance,"volley"], ["blink",mouse,lance,"shade_cut"],
 		["heal",mouse,{"type":8},"lily_bloom"], ["stomp",mammoth,lance,"glacier_quake"],
-		["siege",mammoth,null,"battering"]
+		["siege",mammoth,null,"battering"],
+		["festival",{"x":800.},lance,"panda_shot"],
+		["beat",{"x":800.},lance,"frog_beat"],
+		["resonate",{"x":800.},mammoth,"drum_echo"]
 	]:
 		var camera=mix.BATTLE.WORLD-mix.BATTLE.VIEW if test_case[0]=="siege" else 0.
 		mix.battle_event(test_case[0],test_case[1],test_case[2],camera)
@@ -92,7 +95,7 @@ func test():
 	var b=game.b
 	b.rng.seed=88
 	b.gold[0]=5000
-	for k in 10:
+	for k in b.allowed.size():
 		game.choose(k,"test")
 		game.release_order()
 		await create_timer(.18).timeout
@@ -100,8 +103,8 @@ func test():
 	game.rate=2
 	await create_timer(4.6).timeout
 	for t in 2:
-		while b.team[t].size()<100:
-			var k=b.team[t].size()%10
+		for i in range(b.team[t].size(),100):
+			var k=b.allowed[i%b.allowed.size()] if t==0 else i%b.UNITS.size()
 			b.gold[t]=600
 			b.left[t]=60
 			b.cooldown[t]=0.
@@ -109,6 +112,7 @@ func test():
 			else:
 				b.selected[1]=k
 				b.recruit(1)
+		expect(b.team[t].size()==100,"full audio stress lineup")
 		b.gold[t]=0
 		for i in b.team[t].size():
 			var unit=b.team[t][i]

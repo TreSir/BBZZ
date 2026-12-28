@@ -1,6 +1,10 @@
 extends RefCounted
 const Tower=preload("res://scripts/tower.gd")
-const SKILLS=["坚壁防线","突击","星弹连锁","狂暴进化","鼠群围攻","破甲突刺","疾风连射","影遁","生命祈愿","冰川推进","嗜血追猎"]
+const SKILLS=["坚壁防线","突击","星弹连锁","狂暴进化","鼠群围攻","破甲突刺","疾风连射","影遁","生命祈愿","冰川推进","嗜血追猎","隔山花火","借影三拍"]
+const PANDA=11
+const DRUMMER=12
+const BOUNCE_TICKS=14
+const ECHO_TICKS=11
 const RUSH_WIND=.4
 const RUSH_IMPACT=.6
 const RUSH_END=.9
@@ -100,6 +104,10 @@ class Soldier:
 	var rush_used:=false
 	var rush_time:=-1.
 	var brace_until:=0.
+	var last_contact:WeakRef
+	var contact_at:=-INF
+	var contact_power:=0.
+	var contact_ranged:=false
 	var evo:=0
 	var leap:=true
 	var dir:int
@@ -166,6 +174,7 @@ var shout=[18.,18.]
 var won=-1
 var serial=0
 var bolts=[]
+var fuses=[]
 var defense=[0.,0.]
 var rng=RandomNumberGenerator.new()
 # A strip and its two neighbours contain every possible contact.
@@ -320,7 +329,7 @@ func covering_guard(s:Soldier)->Soldier:
 			depth=gap
 	return best
 
-func hurt(s,amount,source,ranged=false):
+func hurt(s,amount,source,ranged=false,echo=false):
 	if s.dead:return 0.
 	if ranged and (not source or UNITS[source.type].attack!="magic"):
 		var guard=covering_guard(s)
@@ -328,7 +337,7 @@ func hurt(s,amount,source,ranged=false):
 			amount*=1.-(Units.PERKS.guard_self if guard==s else Units.PERKS.guard_ally)
 			guard.guard_hit=guard.age
 			event.emit("intercept",guard,s,0)
-	if s.rush_time>=0. and s.rush_time<RUSH_IMPACT and source and source.type==5:
+	if not echo and s.rush_time>=0. and s.rush_time<RUSH_IMPACT and source and source.type==5:
 		s.rush_time=-1.
 		s.brace_until=0.
 		s.stun=maxf(s.stun,.34)
@@ -340,7 +349,7 @@ func hurt(s,amount,source,ranged=false):
 		s.barrier_flash=.22
 		amount-=absorbed
 		if amount<=0.:return 0.
-	if source and source.type==3 and not source.evo:
+	if not echo and source and source.type==3 and not source.evo:
 		s.assists[source.id]=weakref(source)
 	s.hp-=amount
 	combat_event.emit("damage",source,s,amount)
@@ -368,6 +377,56 @@ func damage_crystal(s:Soldier,amount:int):
 	combat_event.emit("siege",s,enemy,amount)
 	event.emit("siege",s,null,amount)
 
+# Only direct attacks are borrowable. The target is weak so a pair of
+# soldiers trading blows cannot keep one another alive after the battle.
+func remember_hit(s:Soldier,target:Soldier,power:float,ranged:bool):
+	if s.type==DRUMMER or s.dead:return
+	if not s.last_contact or s.last_contact.get_ref()!=target:
+		s.last_contact=weakref(target)
+	s.contact_at=elapsed
+	s.contact_power=power
+	s.contact_ranged=ranged
+
+func borrow_hit(s:Soldier):
+	var partner:Soldier
+	var victim:Soldier
+	var best=0.
+	for ally:Soldier in team[s.team]:
+		if ally.dead or ally.type==DRUMMER or not ally.last_contact or elapsed-ally.contact_at>Units.PERKS.echo_window:continue
+		if Vector2(ally.x-s.x,ally.y-s.y).length_squared()>Units.PERKS.echo_range*Units.PERKS.echo_range:continue
+		var mark=ally.last_contact.get_ref()
+		if not mark or mark.dead or ally.contact_power<=best:continue
+		partner=ally
+		victim=mark
+		best=ally.contact_power
+	if not partner:return
+	# One real attack can only be echoed once, even by multiple drummers.
+	partner.last_contact=null
+	var power=minf(Units.PERKS.echo_cap,best*Units.PERKS.echo_power)
+	bolts.append([partner,victim,power,ECHO_TICKS*STEP,false,"echo",partner.contact_ranged])
+	event.emit("resonate",s,partner,0)
+	event.emit("echo",partner,victim,ECHO_TICKS*STEP)
+
+func light_fuse(s:Soldier,target:Soldier):
+	# Lock the explosion on the ground behind the first contact. No retarget
+	# during the second arc, even when the front line moves or dies.
+	var point=Vector2(clampf(target.x+s.dir*Units.PERKS.festival_range,GATE,WORLD-GATE),target.y)
+	fuses.append([s,point,ticks+BOUNCE_TICKS])
+	event.emit("bounce",s,target,point)
+
+func resolve_fuses():
+	while not fuses.is_empty() and fuses.front()[2]<=ticks:
+		var fuse=fuses.pop_front()
+		var s:Soldier=fuse[0]
+		var at:Vector2=fuse[1]
+		var remaining=int(Units.PERKS.festival_targets)
+		event.emit("fireworks",s,null,at)
+		for foe:Soldier in team[1-s.team]:
+			if foe.dead or at.distance_squared_to(Vector2(foe.x,foe.y))>Units.PERKS.festival_radius*Units.PERKS.festival_radius:continue
+			hurt(foe,Units.damage(PANDA,foe.type)*s.strength*Units.PERKS.festival_power,s,true)
+			remaining-=1
+			if remaining==0:break
+
 func impact(s:Soldier):
 	var target=s.target.get_ref() if s.target else null
 	if s.target and not target:return
@@ -376,20 +435,30 @@ func impact(s:Soldier):
 	var scale=s.strength*(Units.PERKS.evolve_power if s.evo else 1.)
 	if target==null:
 		var dmg=roundi(data.siege*scale*(Units.PERKS.siege_bonus if s.type==9 else 1.))
-		if s.type in [2,6,8]:
+		if s.type in [2,6,8,PANDA,DRUMMER]:
 			# A null bolt target means the far crystal. Siege never spends or
 			# advances a soldier combo, and a released shot survives its caster.
 			var distance=absf((GATE if s.team else WORLD-GATE)-s.x)
 			var travel=distance/700.+.08 if s.type==2 else distance/835.+.06
+			if s.type==PANDA:travel=distance/710.+.12
 			travel=ceilf(travel/STEP)*STEP
 			bolts.append([s,null,dmg,travel,false])
-			event.emit("bolt" if s.type==2 else ("arrow" if s.type==6 else "seed"),s,null,travel)
+			event.emit({2:"bolt",6:"arrow",8:"seed",PANDA:"shell",DRUMMER:"beat"}[s.type],s,null,travel)
 		else:
 			damage_crystal(s,dmg)
 		return
 	if target.dead or absf(target.x-s.x)>(Units.PERKS.snow_reach if s.throwing else data.reach)+72:return
 	s.strike+=1
 	var power=Units.damage(s.type,target.type)*scale
+	if s.type in [PANDA,DRUMMER]:
+		var panda=s.type==PANDA
+		var travel=absf(target.x-s.x)/(710. if panda else 835.)+(.12 if panda else .06)
+		travel=ceilf(travel/STEP)*STEP
+		var kind=("festival" if s.special_attack else "shell") if panda else "beat"
+		bolts.append([s,target,power,travel,false,kind])
+		event.emit(kind,s,target,travel)
+		if not panda and s.special_attack:borrow_hit(s)
+		return
 	if s.throwing:
 		var travel=ceilf((absf(target.x-s.x)/680.+.13)/STEP)*STEP
 		bolts.append([s,target,power*Units.PERKS.snow_power,travel,false])
@@ -433,6 +502,7 @@ func impact(s:Soldier):
 	if s.type==10 and target.hp<=target.cap*Units.PERKS.execute_threshold:
 		power*=Units.PERKS.execute
 		event.emit("rend",s,target,0)
+	remember_hit(s,target,power,false)
 	var dealt=hurt(target,power,s)
 	if s.type==10 and target.dead:
 		s.hp=minf(s.cap,s.hp+s.cap*Units.PERKS.kill_heal)
@@ -597,7 +667,9 @@ func advance_rush(s:Soldier,dt:float):
 			if primary:
 				s.strike+=1
 				s.cd=UNITS[9].rate-UNITS[9].wind-(RUSH_END-RUSH_IMPACT)
-				hurt(primary,Units.damage(9,primary.type)*s.strength,s)
+				var power=Units.damage(9,primary.type)*s.strength
+				remember_hit(s,primary,power,false)
+				hurt(primary,power,s)
 			event.emit("rush_impact",s,null,count)
 	if s.rush_time>=RUSH_END-.00001:s.rush_time=-1.
 
@@ -693,6 +765,7 @@ func update_soldier(s:Soldier,dt:float):
 				5:s.special_attack=victim!=null and "large" in UNITS[victim.type].tags
 				6:s.special_attack=victim!=null and s.strike%4==3
 				7:s.special_attack=victim!=null and s.strike==0
+				PANDA,DRUMMER:s.special_attack=victim!=null and s.strike%3==2
 				9:
 					s.siege_attack=victim==null
 					s.special_attack=victim!=null and s.strike%3==2
@@ -766,6 +839,7 @@ func advance():
 			if s.pending:
 				rally(1)
 				break
+	resolve_fuses()
 	for i in range(bolts.size()-1,-1,-1):
 		var shot=bolts[i]
 		shot[3]-=dt
@@ -773,9 +847,17 @@ func advance():
 			var target=shot[1]
 			if target==null:
 				damage_crystal(shot[0],shot[2])
+			elif shot.size()>5 and shot[5]=="echo":
+				if not target.dead:
+					var dealt=hurt(target,shot[2],shot[0],shot[6],true)
+					event.emit("echo_hit",shot[0],target,roundi(dealt))
 			elif not target.dead:
+				remember_hit(shot[0],target,shot[2],true)
 				var dealt=hurt(target,shot[2],shot[0],true)
-				event.emit("snow_hit" if shot[0].type==4 else "hit",shot[0],target,roundi(dealt))
+				var hit="snow_hit" if shot[0].type==4 else "hit"
+				if shot[0].type==PANDA:hit="pop"
+				elif shot[0].type==DRUMMER:hit="beat_hit"
+				event.emit(hit,shot[0],target,roundi(dealt))
 				if shot[4]:
 					var extra=2
 					for u:Soldier in team[target.team]:
@@ -784,6 +866,7 @@ func advance():
 							event.emit("chain",target,u,3-extra)
 							extra-=1
 							if extra==0:break
+			if shot.size()>5 and shot[5]=="festival":light_fuse(shot[0],target)
 			bolts.remove_at(i)
 	if encounter:encounter.advance(self,dt)
 	var first=0 if rng.randf()<.5 else 1

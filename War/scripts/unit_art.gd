@@ -59,7 +59,7 @@ func portrait_frame(r:Rect2,hot:bool,unit:int,window_height=0):
 	trace(well,radius*.59,Color("26150f"),2.)
 
 # Use the same colour language for the library, deployment and skill stage.
-const ACCENTS=["ffbc41","ff644a","cb91ff","80e6ff","ffb65f","61cffb","9bffc0","c780ff","98f896","76d9ff","ff8168"]
+const ACCENTS=["ffbc41","ff644a","cb91ff","80e6ff","ffb65f","61cffb","9bffc0","c780ff","98f896","76d9ff","ff8168","ff8e39","58efbd"]
 func accent(id:int):
 	return Color(ACCENTS[id%ACCENTS.size()])
 
@@ -85,6 +85,11 @@ func focus_portrait(well:Rect2,unit:int,t:float,focus:float):
 		var v=Vector2.from_angle(j+life*2.)*u
 		var col=Color(hue,a)
 		match unit:
+			11:
+				for j2 in 4:
+					var spark=v.rotated(j2*PI*.5)
+					draw_line(p+spark*.4,p+spark*1.6,Color(AMBER,a),1.4,true)
+			12:draw_arc(p,u*1.55,0.,TAU,12,col,1.35,true)
 			1,7,10:
 				var d=Vector2(u*.65,-u*1.65)
 				draw_line(p-d,p+d,col,2.2,true)

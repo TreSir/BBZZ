@@ -34,5 +34,13 @@
   "evolve_splash": 0.39,
   "ambush_reach": 610,
   "ambush_back": 2.6,
-  "splash": 0.35
+  "splash": 0.35,
+  "festival_range": 136,
+  "festival_radius": 105,
+  "festival_power": 0.95,
+  "festival_targets": 4,
+  "echo_range": 315,
+  "echo_window": 2.1,
+  "echo_power": 0.8,
+  "echo_cap": 62
 }

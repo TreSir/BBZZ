@@ -6,7 +6,10 @@ const SQUADS=[
 	{"name":"法盾","order":[2,2,0,0,8]},
 	{"name":"鼠群","order":[4,4,4,1,4,10]},
 	{"name":"破阵","order":[3,5,7,1]},
-	{"name":"攻城","order":[9,5,6,6]}
+	{"name":"攻城","order":[9,5,6,6]},
+	{"name":"盾炮","order":[0,0,11,11,8]},
+	{"name":"鼓法","order":[0,0,2,2,12]},
+	{"name":"花火鼓阵","order":[0,5,11,12,2]}
 ]
 var repeats=3
 var first_seed=701
@@ -145,7 +148,7 @@ func duel(mode,left,right,seed_value):
 		if b.won>=0:
 			winner=b.won
 			break
-		if (not multi or b.elapsed>=150.) and (b.team[0].is_empty() or b.team[1].is_empty()) and b.bolts.is_empty() and b.cannons.is_empty():
+		if (not multi or b.elapsed>=150.) and (b.team[0].is_empty() or b.team[1].is_empty()) and b.bolts.is_empty() and b.cannons.is_empty() and b.fuses.is_empty():
 			if b.team[0].size()!=b.team[1].size():winner=int(b.team[0].is_empty())
 			break
 	if b.ticks>=limit*30 and b.won<0 and b.towers[0]!=b.towers[1]:winner=int(b.towers[1]>b.towers[0])

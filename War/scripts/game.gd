@@ -821,6 +821,22 @@ func on_event(kind,s,other,value):
 			if shake and value>0 and absf(point.x-cam_display-800.)<850. and seconds-strike_time>.54:strike_time=seconds
 		"rend":melee_hit("rend",other,s.dir,.42,0)
 		"bolt":cast_spell(s,other,value)
+		"shell","festival","beat","echo":
+			var aim=Vector2.ZERO if other else land.towers[1-s.team].aim(3.+seconds+value,s.id)
+			var h=Battle.UNITS[other.type].size*other.rank_scale*(1.2 if other.evo else 1.) if other else 0.
+			warband.add(kind,Vector2(s.x,s.y),aim,s.dir,value,0,h,other)
+			if kind=="echo" and sprites.has(s.id):sprites[s.id].borrow_pose()
+		"pop","beat_hit","echo_hit":
+			var h=Battle.UNITS[other.type].size*other.rank_scale*(1.2 if other.evo else 1.)
+			warband.add(kind,Vector2(s.x,s.y),Vector2(other.x,other.y),s.dir,.4 if kind=="echo_hit" else .32,0,h,null,0.,value)
+		"resonate":
+			warband.add(kind,Vector2(s.x,s.y),Vector2(other.x,other.y),s.dir,.4,0,0.)
+		"bounce":
+			var h=Battle.UNITS[other.type].size*other.rank_scale*(1.2 if other.evo else 1.)
+			warband.add(kind,Vector2(other.x,other.y-h*.47),value,s.dir,Battle.BOUNCE_TICKS*Battle.STEP,0,0.)
+		"fireworks":
+			warband.add(kind,value,value,s.dir,.72,0,0.)
+			sfx.at("festival",value.x,cam_display)
 		"arrow","seed":
 			var aim=Vector2.ZERO if other else land.towers[1-s.team].aim(3.+seconds+value,s.id)
 			warband.projectile(s,other,value,aim)
@@ -849,9 +865,11 @@ func on_event(kind,s,other,value):
 
 func crystal_contact(s:Battle.Soldier,power:int):
 	var base=land.towers[1-s.team]
-	var point=base.aim(3.+seconds,s.id) if s.type in [2,6,8] else base.base_contact(s)
+	var point=base.aim(3.+seconds,s.id) if s.ranged else base.base_contact(s)
 	if s.type==2:
 		land_spell(s,null)
+	elif s.type in [Battle.PANDA,Battle.DRUMMER]:
+		warband.add("pop" if s.type==Battle.PANDA else "beat_hit",Vector2(s.x,s.y),point,s.dir,.32,0,0.,null,0.,power)
 	elif s.type>=4 and s.type<=9:
 		warband.crystal_hit(s,point,power)
 	elif s.type==3:

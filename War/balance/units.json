@@ -223,5 +223,39 @@
       "restore"
     ],
     "hint": "追残血，怕重盾"
+  },
+  "11": {
+    "name": "赤焰炮狸",
+    "desc": "第三炮弹过前排，在后方炸成礼花。爆点固定，最多命中4人。",
+    "armor": "light",
+    "hp": 119,
+    "rate": 1.68,
+    "speed": 102,
+    "reach": 414,
+    "wind": 0.38,
+    "size": 85,
+    "siege": 31,
+    "attack": "siege",
+    "base": 42,
+    "role": "suppression",
+    "tags": ["back","ranged_output","aoe","ricochet"],
+    "hint": "炸后排，怕贴身"
+  },
+  "12": {
+    "name": "青鼓蛙师",
+    "desc": "第三拍借附近友军刚打出的一击，幻影追打80%伤害，不复制特技。",
+    "armor": "medium",
+    "hp": 141,
+    "rate": 1.02,
+    "speed": 118,
+    "reach": 283,
+    "wind": 0.29,
+    "size": 77,
+    "siege": 7,
+    "attack": "normal",
+    "base": 12,
+    "role": "utility",
+    "tags": ["back","echo"],
+    "hint": "借重击，怕孤立"
   }
 }

@@ -11,7 +11,9 @@ func _initialize():
 	var runs=3
 	var seed_start=824
 	var sweep=false
+	var orders=["推荐","枪阵","突袭","法盾"]
 	for arg in OS.get_cmdline_user_args():
+		if arg=="--festival":orders=["盾炮","鼓法","花火鼓阵"]
 		if arg=="--sweep":sweep=true
 		if arg.begins_with("--from="):first=maxi(1,int(arg.trim_prefix("--from=")))
 		if arg.begins_with("--to="):last=int(arg.trim_prefix("--to="))
@@ -28,7 +30,7 @@ func _initialize():
 	if sweep:
 		if last<first:failures+=1
 		for level in range(first,last+1):
-			for order in ["推荐","枪阵","突袭","法盾"]:
+			for order in orders:
 				for sample in runs:run(level,"rally",order,seed_start+sample)
 	else:
 		for level in range(1,Tower.STAGES.size()+1):
@@ -46,6 +48,9 @@ func run(level,key,order,seed_id):
 	if order=="鼠群":queue=[4,4,4,4,1]
 	if order=="突袭":queue=[1,0,7,5,2,10,4,1]
 	if order=="法盾":queue=[2,2,0,0,8]
+	if order=="盾炮":queue=[0,0,11,11,8]
+	if order=="鼓法":queue=[0,0,2,2,12]
+	if order=="花火鼓阵":queue=[0,5,11,12,2]
 	b.configure(level,queue,key,[],[key])
 	queue=queue.filter(func(k):return k in b.allowed)
 	b.rng.seed=seed_id

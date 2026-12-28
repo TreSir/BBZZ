@@ -1,6 +1,8 @@
 extends "res://fx/skills/warband.gd"
 const Rules=preload("res://scripts/battle.gd")
 const LIMIT=128
+const Firework=preload("res://fx/skills/firework.gd")
+const Drummer=preload("res://fx/skills/drummer.gd")
 const Melee=preload("res://fx/skills/melee_field.gd")
 const IMPACTS=preload("res://fx/skills/impacts.tres")
 const SHEET=preload("res://fx/skills/impacts.png")
@@ -33,7 +35,7 @@ func advance(step):
 	for i in range(active.size()-1,-1,-1):
 		var item=active[i]
 		item.age+=step
-		if item.age>=item.duration or (item.follows and item.follows.dead):
+		if item.age>=item.duration or (item.follows and item.follows.dead and item.kind!="festival"):
 			give_back(i)
 
 func add(kind,p,q,dir,duration,tier=0,height=80.,target=null,delay=0.,damage=0):
@@ -42,7 +44,7 @@ func add(kind,p,q,dir,duration,tier=0,height=80.,target=null,delay=0.,damage=0):
 	# Keep one detailed instance at overlapping contact points. Commit the
 	# choice at birth so a growing field doesn't change an existing effect.
 	item.compact=false
-	if active.size()>=9 and kind not in ["arrow","seed","blink","number","snowball"]:
+	if active.size()>=9 and kind not in ["arrow","seed","blink","number","snowball","beat","echo","shell","festival"]:
 		var at=Vector2(target.x,target.y) if target else q
 		for previous in active:
 			if previous.compact:continue
@@ -112,6 +114,11 @@ func windups(c,actors,interpolation):
 			tip=tip.lerp(Vector2(1.,-53.),smoothstep(.64,.9,u))
 			tip=tip.lerp(Vector2(21.,-34.),smoothstep(.9,1.,u))
 			snow_orb(c,actor.position+tip*Vector2(s.dir,1.),smoothstep(.0,.52,u))
+		elif s.type==Rules.PANDA:
+			Firework.paint(self,c,"lit_fuse" if s.special_attack else "fuse",actor.position,actor.position,s.dir,u,false,crowded)
+		elif s.type==Rules.DRUMMER and s.special_attack:
+			var p=actor.position+Vector2(s.dir*21,-27)
+			sweep(c,p,Vector2(30,14)*(1.-u*.53),u*PI,PI*1.83,2.*u,MINT)
 		elif s.type>=4 and s.type<=9:windup(c,s.type,actor.position,s.dir,u,s.special_attack)
 		elif s.type==0 or s.type==3 or s.type==10:Melee.windup(c,actor,s,u)
 
@@ -122,13 +129,17 @@ func paint_pass(c,ground,game):
 		lights=game.spell_lights
 		windups(c,game.all_actors,game.accumulator)
 	for item in active:
-		if ground and item.kind not in ["blink","bloom","stomp","icebreak"]:continue
+		if ground and item.kind not in ["blink","bloom","stomp","icebreak","fireworks","bounce","resonate"]:continue
 		var t=item.age+game.accumulator
 		if t<0. or t>=item.duration:continue
 		var q=item.end
 		if item.follows:q=Vector2(item.follows.x,item.follows.y)
 		if absf(q.x-game.cam_display-800.)>1460.:continue
-		if item.compact:
+		if item.kind in ["shell","festival","pop","bounce","fireworks"]:
+			Firework.paint(self,c,item.kind,item.origin,q-Vector2(0.,item.height*.47),item.side,t/item.duration,ground,item.compact or crowded)
+		elif item.kind in ["beat","beat_hit","echo","echo_hit","resonate"]:
+			Drummer.paint(self,c,item.kind,item.origin,q-Vector2(0.,item.height*.47),item.side,t/item.duration,ground,item.compact or crowded)
+		elif item.compact:
 			if not ground:echo_hit(c,item,q,t/item.duration)
 		elif item.kind in ["snowball","powder","icebreak","cover"]:
 			frontline(c,item,q,t/item.duration,ground)

@@ -8,7 +8,8 @@ const TAG_NAMES={
 	"front":"前排","back":"后排","control":"控制","resist":"减伤",
 	"flanker":"突袭","caster":"施法","aoe":"群攻","large":"大型",
 	"evolution":"进化","swarm":"集群","pike":"反大型","volley":"连射",
-	"healer":"群体治疗","siege":"攻城","hunter":"收割","restore":"击杀回血"
+	"healer":"群体治疗","siege":"攻城","hunter":"收割","restore":"击杀回血",
+	"ricochet":"跳弹","echo":"借招"
 }
 static var MATRIX=table("matchups")
 static var PERKS=table("traits")
@@ -40,7 +41,9 @@ static func validate():
 		if not positive(PERKS,key):errors.append("traits."+key)
 	for key in ["anti_large", "siege_bonus", "execute", "ambush", "charge", "vs_caster", "evolve_seconds", "evolve_kills", "evolve_health", "evolve_power", "evolve_speed", "swarm_speed", "swarm_cap", "execute_threshold", "kill_heal", "chain_ratio", "bash_stun", "bash_power", "heal_primary", "heal_secondary", "heal_repeat", "evolve_splash", "ambush_reach", "ambush_back", "splash"]:
 		if not positive(PERKS,key,key in ["evolve_kills","evolve_health","swarm_cap"]):errors.append("traits."+key)
-	if BASE.size()!=11 or ECONOMY.size()!=BASE.size():errors.append("units/economy count")
+	for key in ["festival_range","festival_radius","festival_power","festival_targets","echo_range","echo_window","echo_power","echo_cap"]:
+		if not positive(PERKS,key,key=="festival_targets"):errors.append("traits."+key)
+	if BASE.size()!=13 or ECONOMY.size()!=BASE.size():errors.append("units/economy count")
 	for i in BASE.size():
 		var k=str(i)
 		if not BASE.get(k) is Dictionary or not ECONOMY.get(k) is Dictionary:

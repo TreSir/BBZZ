@@ -10,8 +10,8 @@
 | --- | --- |
 | 头像.png | 兵种库、出战阵容、敌情、战场出兵栏 |
 | 技能.png | 备战技能栏和兵种详情 |
-| 立绘.png | 静态备战展示。四个动画兵种默认显示实时模型，在资源里关闭 Live Preview 即可改用立绘 |
-| 战场.png | 七个静态兵种的战斗形象，与备战立绘独立 |
+| 立绘.png | 静态备战展示，在资源里关闭 Live Preview 即可改用立绘 |
+| 战场.png | 旧版单图战斗形象，与备战立绘独立 |
 | 动画/ | 骨骼场景、分层部件，以及部分角色的战斗动作帧 |
 | 资源.tres | 这一套美术的引用、备战模型的位置与缩放 |
 
@@ -23,19 +23,23 @@
 
 | 编号与目录 | 战场显示 |
 | --- | --- |
-| [00_山羊盾卫](characters/00_山羊盾卫/) | 单图 |
+| [00_山羊盾卫](characters/00_山羊盾卫/) | 动作帧，源场景 Goat.tscn |
 | [01_狐面剑士](characters/01_狐面剑士/) | 动作帧，源场景 Fox.tscn |
 | [02_星羽法师](characters/02_星羽法师/) | 实时骨骼 Owl.tscn |
 | [03_小雪怪](characters/03_小雪怪/) | 动作帧，源场景 Yeti.tscn |
-| [04_雪球鼠](characters/04_雪球鼠/) | 单图 |
-| [05_冰角鹿枪兵](characters/05_冰角鹿枪兵/) | 单图 |
-| [06_雪兔弓手](characters/06_雪兔弓手/) | 单图 |
-| [07_暗影鼬](characters/07_暗影鼬/) | 单图 |
-| [08_铃兰灵羊](characters/08_铃兰灵羊/) | 单图 |
-| [09_冰川巨象](characters/09_冰川巨象/) | 单图 |
+| [04_雪球鼠](characters/04_雪球鼠/) | 动作帧，源场景 Model.tscn |
+| [05_冰角鹿枪兵](characters/05_冰角鹿枪兵/) | 动作帧，源场景 Model.tscn |
+| [06_雪兔弓手](characters/06_雪兔弓手/) | 动作帧，源场景 Model.tscn |
+| [07_暗影鼬](characters/07_暗影鼬/) | 动作帧，源场景 Model.tscn |
+| [08_铃兰灵羊](characters/08_铃兰灵羊/) | 动作帧，源场景 Model.tscn |
+| [09_冰川巨象](characters/09_冰川巨象/) | 动作帧，源场景 Model.tscn |
 | [10_幽牙猎狼](characters/10_幽牙猎狼/) | 实时骨骼 Wolf.tscn |
+| [11_赤焰炮狸](characters/11_赤焰炮狸/) | 24 骨，源场景 Model.tscn，单格 256 × 192 |
+| [12_青鼓蛙师](characters/12_青鼓蛙师/) | 21 骨，源场景 Model.tscn，单格 224 × 176 |
 
 ## 动画和场景
+
+编辑炮狸和蛙师的 Model.tscn 后，从仓库根目录运行 `godot --path War --script ../WarTests/bake.gd -- 11 12` 更新各自的 160 帧战场图集，再运行 `godot --headless --path War --import`。备战展示直接使用源骨架。胶片顺序为待机、行走、攻击、受伤、倒下、战技。重新生成骨架的脚本为 rig_firework.gd 和 rig_drummer.gd，会覆盖源场景。
 
 狐面剑士和小雪怪的战斗动作帧按 10 列、16 行排列，每格 320 × 256。编辑骨骼后，从仓库根目录运行 `godot --path War --script ../WarTests/bake.gd` 重烘焙默认两套动作帧，可在末尾加 `-- Fox` 或 `-- Yeti` 单独更新。帧序见 [poses.gd](../scripts/poses.gd)。独立立绘可单独替换，烘焙动作不会覆盖它。
 

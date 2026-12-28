@@ -20,6 +20,8 @@ const TECH_ATLAS={
 }
 var tech_active=false
 var crest:ColorRect
+var ghost:Sprite2D
+var ghost_at:float
 var s:RULES.Soldier
 var body=Node2D.new()
 var art=Sprite2D.new()
@@ -123,6 +125,42 @@ func present(alpha:float):
 			show_frame(walk_frame(lerpf(s.previous_step,s.step,alpha)))
 	if dash_fx and dash_fx.visible:dash_fx.present(self,s.age+alpha*RULES.STEP)
 	if not falling and s.type in [0,9]:sample_crest(alpha*RULES.STEP)
+	if ghost and ghost.visible:echo_pose(alpha*RULES.STEP)
+
+# Replay the ally's own attack independently of its current animation.
+# The two live skeletons use their painted silhouettes instead of a second rig.
+func borrow_pose():
+	if not ghost:
+		ghost=Sprite2D.new()
+		ghost.material=ShaderMaterial.new()
+		ghost.material.shader=preload("res://fx/skills/borrowed.gdshader")
+		ghost.centered=false
+		ghost.z_index=1
+		var pack=Characters.SETS[s.type]
+		if rig:
+			ghost.texture=pack.illustration
+			ghost.offset=-ghost.texture.get_size()*Vector2(.5,1.)
+			ghost.scale=Vector2.ONE*h/ghost.texture.get_height()
+		else:
+			ghost.texture=pack.battle
+			ghost.hframes=Poses.columns(s.type)
+			ghost.vframes=Poses.ROWS
+			ghost.offset=art.offset
+			ghost.scale=art.scale
+		body.add_child(ghost)
+	ghost_at=s.age
+	ghost.show()
+	echo_pose(0.)
+
+func echo_pose(subtick:float):
+	var t=(s.age-ghost_at+subtick)/.51
+	if t>=1.:
+		ghost.hide()
+		return
+	var drive=smoothstep(.18,.72,t)
+	ghost.position=Vector2(lerpf(-h*.22,h*.36,drive),-h*(.12+.2*sin(t*PI)+.12*t))
+	if not rig:ghost.frame=Poses.sample(Poses.ATTACK,Poses.HURT,.12+.76*t)
+	ghost.material.set_shader_parameter("phase",t)
 
 var marker:Color
 var grow:=1.
@@ -246,12 +284,14 @@ func setup_shadow(pack):
 
 func recycle():
 	hide()
+	if ghost:ghost.hide()
 	if crest:crest.hide()
 	if dash_fx:dash_fx.hide()
 	if rage_fx:rage_fx.hide()
 	s=null
 
 func reuse(unit):
+	if ghost:ghost.hide()
 	if crest:crest.hide()
 	if falling and defeat:defeat.reset_actor(self)
 	art.material=materials[0]
@@ -521,6 +561,7 @@ func fall(source=null):
 	# Offscreen troops can die before their last movement tick was presented.
 	if not visible:sync(0.,s.buff>0.)
 	falling=true
+	if ghost:ghost.hide()
 	if crest:crest.hide()
 	body.skew=0.
 	bar.hide()

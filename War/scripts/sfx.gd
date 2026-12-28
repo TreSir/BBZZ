@@ -23,9 +23,11 @@ const BANK={
 	"volley":[-13,385,SKILL], "shade_cut":[-15,440,SKILL],
 	"lily_bloom":[-15,820,SKILL], "glacier_quake":[-15,785,SKILL],
 	"battering":[-13,470,SKILL],
+	"panda_shot":[-12,200,FIELD], "festival":[-12,365,SKILL],
+	"frog_beat":[-16,195,FIELD], "drum_echo":[-11,430,SKILL],
 }
 const VARIANTS={"tick":3,"grass":3,"step":3,"blade":2,"paw":2}
-const HIT=["shield","blade","spark","slam","paw","thrust","pierce","knife","splash","tusk","bite"]
+const HIT=["shield","blade","spark","slam","paw","thrust","pierce","knife","splash","tusk","bite","burst","spark"]
 const BATTLE=preload("res://scripts/battle.gd")
 var pools=[[],[],[],[]]
 var clips={}
@@ -133,6 +135,10 @@ func battle_event(kind,s,other,camera:float):
 	if not enabled or frozen:return
 	match kind:
 		"pay":play("pay")
+		"shell","festival":at("panda_shot",s.x,camera)
+		"pop":at("burst",other.x,camera,-4.)
+		"beat":at("frog_beat",s.x,camera)
+		"resonate":at("drum_echo",s.x,camera)
 		"boost":
 			if s.team:at("rally",s.x,camera,-10.)
 		"evolve":
