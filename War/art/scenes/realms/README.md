@@ -5,7 +5,7 @@
 在仓库根目录运行以下命令可打开独立进度的自由选关试玩。去掉 `--tour` 可执行自动检查，追加 `--capture` 可将检查截图写入系统临时目录。
 
 ```powershell
-& .\.tools\g2\Godot_v4.5.1-stable_win64.exe --path War --script ../WarTests/realms.gd -- --scratch --tour
+godot --path War --script ../WarTests/realms.gd -- --scratch --tour
 ```
 
 ## 原始提示词
