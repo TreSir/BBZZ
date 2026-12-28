@@ -2,16 +2,16 @@ extends RefCounted
 
 const Regions=preload("res://scripts/regions.gd")
 const SAVE_FILE="user://snow_pass_v3.cfg"
-const UNIT_COUNT=11
-const SLOTS=10
-const DEFAULT=[0,1,2,3,4,5,6,7,8,9]
+const Catalog=preload("res://scripts/unit_rules.gd")
+const SLOTS=8
+const DEFAULT=[0,1,2,3,4,5,6,7]
 const STAGES=[
 	{"title":"松林哨口","style":"鼠群突袭","intel":"雪球鼠成群冲锋，狐面剑士紧随其后。","advice":"盾卫保护法师，等敌兵密集再派雪怪。","plan":[4,4,4,1,4,4,1,4,1,1],"start":360,"loadout":[0,2,3,1,4,6]},
 	{"title":"鹿角隘道","style":"重盾枪阵","intel":"盾卫挡箭，鹿枪兵隔排攻击大型单位。","advice":"法师先打重甲，剑士趁缺口切入。","plan":[0,0,5,5,1,0,5,1,5,4],"start":435,"loadout":[0,2,1,6,4,8]},
-	{"title":"落羽长桥","style":"弓阵压制","intel":"盾卫掩护弓手连射，灵羊在后方治疗。","advice":"先派盾卫挡箭，再用暗影鼬偷袭后排。","plan":[0,0,6,6,6,8,6,1,6],"start":495,"loadout":[0,7,1,6,2,8]},
-	{"title":"月影营地","style":"侧袭后排","intel":"剑士和暗影鼬交替突袭，专找远程单位。","advice":"让雪怪顶住近战，少量多次补后排。","plan":[1,1,4,4,7,1,7,0,2,1],"start":540,"loadout":[3,0,4,1,5,8]},
+	{"title":"落羽长桥","style":"精英 · 穿云箭雨","encounter":"elite","intel":"盾卫掩护弓手连射，灵羊在后方治疗。","advice":"先派盾卫挡箭，再用暗影鼬偷袭后排。","plan":[0,0,6,6,6,8,6,1,6],"start":495,"loadout":[0,7,1,6,2,8]},
+	{"title":"月影营地","capacity":6,"loot":{"tag":"flanker","gold":12,"limit":5},"style":"突袭 · 六位出战","intel":"剑士和暗影鼬交替突袭，专找远程单位。","advice":"让雪怪顶住近战，少量多次补后排。","plan":[1,1,4,4,7,1,7,0,2,1],"start":540,"loadout":[3,0,4,1,5,8]},
 	{"title":"白铃雪谷","style":"雪怪续航","intel":"灵羊保护小雪怪，拖得越久越容易进化。","advice":"鹿枪兵限制雪怪，暗影鼬优先解决治疗。","plan":[3,3,8,0,2,1,8,3,4],"start":600,"loadout":[0,5,7,2,6,1,8]},
-	{"title":"冰冠王座","style":"巨象攻城","intel":"巨象领军，法师和弓手掩护，灵羊随队。","advice":"保住鹿枪兵，等双方接战后发动战吼。","plan":[9,5,2,8,6,1,0,7,3,4],"start":660,"loadout":[0,5,2,7,8,3,1,9]}
+	{"title":"冰冠王座","style":"首领 · 象王攻城","encounter":"boss","intel":"巨象领军，法师和弓手掩护，灵羊随队。","advice":"保住鹿枪兵，等双方接战后发动战吼。","plan":[9,5,2,8,6,1,0,7,3,4],"start":560,"loadout":[0,5,2,8,3,7]}
 ]
 const SPRING_TITLES=["新芽哨站","花篱隘道","溪畔石桥","风车庄园","铃兰牧场","春晖王城"]
 
@@ -20,6 +20,18 @@ const TITLES={
 	"forge":["赤岩哨岗","炭火矿道","熔河栈桥","黑铁工坊","焰心峡口","熔火王座"],
 	"aerie":["浮云渡口","金叶庭院","凌空长廊","风铃回廊","星羽圣坛","云端天塔"]
 }
+
+static func capacity(floor_id:int)->int:
+	return clampi(STAGES[(floor_id-1)%STAGES.size()].get("capacity",SLOTS),1,SLOTS)
+
+static func deployed(floor_id:int,raw:Array)->Array:
+	return valid(raw).slice(0,capacity(floor_id))
+
+static func composition(floor_id:int,raw:Array)->Dictionary:
+	var counts={}
+	for role in Catalog.ROLES:counts[role]=0
+	for k in deployed(floor_id,raw):counts[Catalog.BASE[str(k)].role]+=1
+	return counts
 
 static func terrain_key(level:int)->String:
 	var route=Regions.region(chapter(level))
@@ -73,11 +85,11 @@ func selected_on_page()->int:
 	var last=first+STAGES.size()-1
 	return clampi(level,first,last if free_select else maxi(first,mini(last,unlocked)))
 
-func valid(raw):
+static func valid(raw):
 	var result=[]
 	if raw is Array:
 		for k in raw:
-			if k is int and k>=0 and k<UNIT_COUNT and result.size()<SLOTS and not result.has(k):result.append(k)
+			if k is int and k>=0 and k<Catalog.BASE.size() and result.size()<SLOTS and not result.has(k):result.append(k)
 	return result
 
 func restore():
@@ -108,9 +120,9 @@ func save():
 	cfg.set_value("army","active",active_preset)
 	cfg.set_value("army","last_skill",active_skill)
 	if not legacy_skills.is_empty():cfg.set_value("army","legion_by_level",legacy_skills)
-	cfg.set_value("army","last",roster)
+	cfg.set_value("army","last",valid(roster))
 	for i in saves.size():
-		cfg.set_value("army",str(i),saves[i])
+		cfg.set_value("army",str(i),valid(saves[i]))
 		cfg.set_value("army","skill_%d"%i,saved_skills[i])
 	return cfg.save(save_path)==OK
 
@@ -121,7 +133,7 @@ func win():
 
 func toggle(k):
 	if k in roster:roster.erase(k)
-	elif k>=0 and k<UNIT_COUNT and roster.size()<SLOTS:roster.append(k)
+	elif k>=0 and k<Catalog.BASE.size() and roster.size()<SLOTS:roster.append(k)
 
 func move_member(from_index,to_index):
 	if from_index<0 or from_index>=roster.size():return
@@ -156,6 +168,6 @@ func lineup(i):
 func load_preset(i):
 	if i<0 or i>=saves.size() or i==active_preset:return
 	drafts[active_preset]={"roster":roster.duplicate(),"skill":equipped()}
-	roster=lineup(i).duplicate()
+	roster=valid(lineup(i))
 	active_skill=equipped(i)
 	active_preset=i

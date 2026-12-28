@@ -1,0 +1,32 @@
+{
+  "normal": {
+    "light": 1.0,
+    "medium": 1.12,
+    "heavy": 0.6
+  },
+  "assault": {
+    "light": 1.06,
+    "medium": 1.0,
+    "heavy": 0.46
+  },
+  "pierce": {
+    "light": 1.15,
+    "medium": 1.0,
+    "heavy": 0.45
+  },
+  "magic": {
+    "light": 0.8,
+    "medium": 0.9,
+    "heavy": 2.2
+  },
+  "siege": {
+    "light": 1.0,
+    "medium": 1.0,
+    "heavy": 0.9
+  },
+  "thrust": {
+    "light": 0.9,
+    "medium": 1.14,
+    "heavy": 1.48
+  }
+}

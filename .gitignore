@@ -21,6 +21,7 @@ mono_crash.*.json
 
 # Export outputs
 *.exe
+/发行版/Android/
 # Uncomment if your project does not version PCK files as runtime dependencies.
 # *.pck
 

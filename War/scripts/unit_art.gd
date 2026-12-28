@@ -9,7 +9,7 @@ var font=SystemFont.new()
 var bold=SystemFont.new()
 
 func _init():
-	font.font_names=["Microsoft YaHei","SimHei","Noto Sans CJK SC"]
+	font.font_names=["Microsoft YaHei","SimHei","Noto Sans CJK SC","Noto Sans CJK","Noto Sans SC"]
 	bold.font_names=font.font_names
 	bold.font_weight=800
 

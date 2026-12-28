@@ -5,6 +5,7 @@ var glow=[]
 var zoom=[]
 var age=[]
 var widths=[]
+const PITCH=900./Rules.SLOTS
 var clock=0.
 var payout=preload("res://scripts/payday_fx.gd").new()
 var gains=[]
@@ -23,11 +24,11 @@ func setup(ui):
 		glow.append(node)
 		zoom.append(0.)
 		age.append(1.)
-		widths.append(90.)
+		widths.append(PITCH)
 
 func clear(b):
 	zoom.fill(0.)
-	widths.fill(90.)
+	widths.fill(PITCH)
 	age.fill(1.)
 	costs.clear()
 	payout.clear()
@@ -72,10 +73,10 @@ func advance(ui,b,dt):
 		var target=selected==i or (selected<0 and hot is int and i==hot)
 		var z=1. if target else 0.
 		zoom[i]=lerpf(zoom[i],z,1.-exp(-dt*19.))
-		widths[i]=zoom[i]*32.+maxf(0.,1.-age[i]/.26)*5.
+		widths[i]=zoom[i]*13.+maxf(0.,1.-age[i]/.26)*5.
 		sum+=widths[i]
 	# Share the extra space among all other cards, keeping both ends anchored.
-	for i in Rules.SLOTS:widths[i]+=90.-sum/Rules.SLOTS
+	for i in Rules.SLOTS:widths[i]+=PITCH-sum/Rules.SLOTS
 	for row in [costs,gains]:
 		if row.is_empty():continue
 		row[0]+=dt
@@ -87,9 +88,10 @@ func paint(ui,b):
 	for slot in Rules.SLOTS:
 		var w=widths[slot]
 		var down=slot<b.allowed.size() and b.pressed and b.selected[0]==b.allowed[slot]
-		var height=(w-8.)*133./82.
+		var height=clampf(143.+(w-PITCH)*.75,133.,154.)
 		var kick=sin(minf(age[slot]/.24,1.)*PI)*8.
-		var r=Rect2(x+4,877.-height-kick,w-8.,height)
+		var face=height*82./133.
+		var r=Rect2(x+(w-face)*.5,877.-height-kick,face,height)
 		ui.draw_set_transform(r.position+offset+Vector2(0,ui.game.transition.card_drop(slot)),0.,r.size/Vector2(82,133))
 		ui.card(slot)
 		ui.draw_set_transform(offset)

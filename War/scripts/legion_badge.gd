@@ -4,8 +4,9 @@ const CENTER=Vector2(1221,806)
 const AREA=Rect2(1158,739,126,134)
 const ICONS=preload("res://art/ui/icons/legion.png")
 const SKILLS=preload("res://scripts/battle.gd").LEGION_SKILLS
+const LEADERS=preload("res://scripts/commanders.gd").DATA
 const KEY=Rect2(946,756,212,111)
-const PANEL=Rect2(605,298,553,441)
+const PANEL=Rect2(605,162,553,577)
 var opened=false
 var clock=0.
 var flame=ColorRect.new()
@@ -47,6 +48,12 @@ func setup(ui):
 	ui.add_child(flame)
 
 func icon(ui,key,p,r):
+	if key=="bastion":
+		ui.art("heavy_armor",Rect2(p-Vector2.ONE*r*.72,Vector2.ONE*r*1.44))
+		ui.draw_arc(p,r*.85,0,TAU,48,SKILLS[key].color,2.5,true)
+		for dir in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+			ui.draw_line(p+dir*r*.66,p+dir*r,ui.PEARL,3.,true)
+		return
 	var points=PackedVector2Array()
 	var uv=PackedVector2Array()
 	var horn=key=="rally"
@@ -83,16 +90,15 @@ func consume(game,e):
 
 func selector(ui):
 	var key=ui.game.tower.equipped()
-	var skill=SKILLS[key]
 	var hot=opened or (KEY.has_point(ui.mouse) and not ui.game.settings_open and not ui.presets_open and not ui.lineup_drag.dragging)
 	ui.plate(KEY,ui.TIMBER,14.,4.,hot)
 	if hot:ui.trace(KEY.grow(-2),13.,ui.AQUA,2.)
 	var p=KEY.position+Vector2(51,55)
 	ui.round_key(p,44,ui.LEATHER)
 	icon(ui,key,p,37.)
-	ui.draw_arc(p,38,0,TAU,64,skill.color,2,true)
-	ui.label(1049,796,"军团技",19,ui.PEARL)
-	ui.label(1096,835,skill.name,23,ui.LIGHT,true,true,3)
+	ui.draw_arc(p,38,0,TAU,64,SKILLS[key].color,2,true)
+	ui.label(1052,796,"指挥官",18,ui.PEARL)
+	ui.label(1096,835,LEADERS[key].name,23,ui.LIGHT,true,true,3)
 	var arrow=Vector2(1133,788)
 	var d=1 if opened else -1
 	ui.draw_colored_polygon([arrow+Vector2(-9,-5*d),arrow+Vector2(9,-5*d),arrow+Vector2(0,5*d)],ui.PEARL)
@@ -109,10 +115,13 @@ func selector(ui):
 		ui.round_key(c,48,ui.LEATHER)
 		icon(ui,id,c,41.)
 		ui.draw_arc(c,42,0,TAU,64,data.color,2,true)
-		ui.label(c.x+58,c.y-23,data.name,25,data.color)
-		ui.label(c.x+176,c.y-24,"首次 %d 秒   冷却 %d 秒"%[data.initial,data.cooldown],17,ui.PEARL)
-		if active:ui.label(c.x+416,c.y-24,"携带中",17,ui.LIGHT,true)
-		ui.draw_multiline_string(ui.font,c+Vector2(58,13),data.effect,HORIZONTAL_ALIGNMENT_LEFT,378,19,2,ui.LIGHT)
+		var leader=LEADERS[id]
+		ui.label(c.x+56,c.y-32,leader.name,23,data.color)
+		ui.label(c.x+168,c.y-32,leader.passive,17,ui.PEARL)
+		if active:ui.label(c.x+412,c.y-32,"出战",17,ui.AQUA,true)
+		ui.label(c.x+56,c.y-4,data.name,19,ui.GOLD)
+		ui.label(c.x+161,c.y-5,"首次 %d 秒   冷却 %d 秒"%[data.initial,data.cooldown],16,ui.PEARL)
+		ui.draw_multiline_string(ui.font,c+Vector2(56,22),data.effect,HORIZONTAL_ALIGNMENT_LEFT,384,17,2,ui.LIGHT)
 
 func paint(ui,b):
 	var skill=b.LEGION_SKILLS[b.legion_skill]
@@ -136,7 +145,7 @@ func paint(ui,b):
 		ui.label(p.x,p.y+roundf(12.*zoom),str(ceili(b.shout[0])),roundi(35.*zoom),ui.LIGHT,true,true,6)
 	if flame.visible:
 		flame.position=p-Vector2(84,148)+ui.game.transition.bottom
-		flame.material.set_shader_parameter("palette",0 if b.legion_skill=="rally" else (1 if b.legion_skill=="ward" else 2))
+		flame.material.set_shader_parameter("palette",0 if b.legion_skill=="rally" else (1 if b.legion_skill in ["ward","bastion"] else 2))
 		flame.material.set_shader_parameter("clock",clock)
 		flame.material.set_shader_parameter("radius",55.*zoom)
 		flame.material.set_shader_parameter("focus",focus)
@@ -145,10 +154,13 @@ func paint(ui,b):
 
 func tooltip(ui,b):
 	var data=b.LEGION_SKILLS[b.legion_skill]
-	var panel=Rect2(984,484,482,165)
+	var panel=Rect2(984,445,482,204)
 	ui.plate(panel,ui.LEATHER,16.,3.)
 	ui.recess(panel.grow(-8),12.)
+	var leader=LEADERS[b.legion_skill]
+	ui.label(1010,484,leader.name+"   ·   "+leader.passive,20,ui.PEARL)
 	ui.label(1010,532,data.name,26,data.color)
-	ui.label(1348,530,"空格  ·  冷却 %d 秒"%data.cooldown,17,ui.DIM,true)
+	var action="点按" if ui.game.mobile else "空格"
+	ui.label(1348,530,"%s  ·  冷却 %d 秒"%[action,data.cooldown],17,ui.DIM,true)
 	ui.draw_line(Vector2(1010,547),Vector2(1440,547),ui.BRONZE,1.5)
 	ui.draw_multiline_string(ui.font,Vector2(1010,580),data.effect,HORIZONTAL_ALIGNMENT_LEFT,428,20,2,ui.LIGHT)

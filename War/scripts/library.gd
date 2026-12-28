@@ -6,11 +6,11 @@ const REALM_CAMPS=preload("res://art/scenes/realms/camps.png")
 const VIEW=Rect2(244,160,687,438)
 const COLUMNS=4
 const FILTERS=[
-	["全部","helmet",[]],
-	["重装","heavy_armor",[0,3,9]],
-	["近战","role",[1,4,5,7,10]],
-	["远程","range",[2,6]],
-	["辅助","health",[8]]
+	["","helmet"],
+	["defense","heavy_armor"],
+	["breakthrough","role"],
+	["suppression","attack"],
+	["utility","health"]
 ]
 var category=0
 const PITCH=Vector2(164,217)
@@ -70,7 +70,10 @@ func paint_camp():
 func filter_by(index):
 	if index<0 or index>=FILTERS.size():return
 	category=index
-	catalog=range(Rules.UNITS.size()) if index==0 else FILTERS[index][2].duplicate()
+	var role=FILTERS[index][0]
+	catalog=[]
+	for id in Rules.UNITS.size():
+		if role=="" or Rules.UNITS[id].role==role:catalog.append(id)
 	cancel()
 	scroll_to(0.)
 
@@ -90,7 +93,8 @@ func tabs():
 			var p=r.end-Vector2(17,34)
 			ui.draw_colored_polygon([p+Vector2(-4,-8),p+Vector2(4,0),p+Vector2(-4,8)],ui.PEARL)
 		ui.art(option[1],Rect2(r.position+Vector2(13,13),Vector2(42,42)))
-		ui.label(166,r.position.y+44,option[0],25,ui.LIGHT if selected or hot else PEARL,true,true,3)
+		var title=Rules.Units.ROLES.get(option[0],"全部")
+		ui.label(166,r.position.y+44,title,21 if title.length()>2 else 25,ui.LIGHT if selected or hot else PEARL,true,true,3)
 
 func limit():
 	return maxf(0.,(ceili(float(catalog.size())/COLUMNS)-2)*PITCH.y)
@@ -129,9 +133,9 @@ func cancel():
 	tracking=false
 	dragging=false
 
-# Defer a card click until release only when the list can scroll.
+# Touch also defers taps on short lists so holding can inspect a card.
 func consume(event):
-	if limit()<=0 and not tracking:return false
+	if limit()<=0 and not tracking and ui.game.touch.pointer<0:return false
 	if event is InputEventPanGesture and VIEW.has_point(event.position):
 		scroll_to(offset+event.delta.y*45.)
 		return true
@@ -144,7 +148,7 @@ func consume(event):
 	if not event is InputEventMouseButton:return false
 	if event.button_index==MOUSE_BUTTON_LEFT and not event.pressed and tracking:
 		var id=unit_at(event.position)
-		if not dragging and id>=0 and id==unit_at(origin):
+		if not dragging and not ui.game.touch.holding() and id>=0 and id==unit_at(origin):
 			ui.suppress_hover()
 			ui.game.handle("unit_%d"%id)
 		cancel()
@@ -157,7 +161,7 @@ func consume(event):
 	if event.button_index!=MOUSE_BUTTON_LEFT:return false
 	tracking=true
 	origin=event.position
-	on_thumb=origin.x>=VIEW.end.x-18.
+	on_thumb=limit()>0 and origin.x>=VIEW.end.x-18.
 	dragging=on_thumb
 	if on_thumb:
 		var travel=VIEW.size.y-thumb_height()

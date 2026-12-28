@@ -7,7 +7,43 @@ var last=-1
 
 var spot=ColorRect.new()
 
+const Art=preload("res://scripts/unit_art.gd")
+const VIEW=Rect2(1139,97,264,72)
+const PORTRAIT=60.
+const PITCH=66.
+const CAPACITY=4
+const DWELL=2.
+var sign=Art.new()
+var strip=Art.new()
+var level_id=-1
+var stage_title=""
+var enemies=[]
+var hover_id=-1
+var offset=0.
+var goal=0.
+var direction=1
+var wait=DWELL
+var snapping=false
+var tracking=false
+var dragging=false
+var anchor=0.
+var origin=0.
+
 func setup(ui):
+	sign.name="EnemyBriefing"
+	sign.z_index=-1
+	sign.hide()
+	sign.draw.connect(paint_sign.bind(sign,ui.GOLD))
+	ui.add_child(sign)
+	var clip=Control.new()
+	clip.name="EnemyViewport"
+	clip.position=VIEW.position
+	clip.size=VIEW.size
+	clip.clip_contents=true
+	clip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	sign.add_child(clip)
+	clip.add_child(strip)
+	strip.draw.connect(paint_strip)
 	spot.name="StageLight"
 	spot.z_index=-29
 	spot.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -28,6 +64,8 @@ func update_showcase(ui):
 	spot.material.set_shader_parameter("opening",1.-pulse/.68)
 
 func enter():
+	level_id=-1
+	cancel()
 	age=0.
 	last=-1
 
@@ -67,14 +105,101 @@ func scenery(ui,terrain):
 		glint(ui,p,sin(t*PI)*(.21+pulse*.49))
 	glint(ui,Vector2(1158,609),pow(maxf(0.,cos(age*2.5)),9))
 
+func limit():
+	return maxi(0,enemies.size()-CAPACITY)*PITCH
+
+func view():
+	return Rect2(VIEW.position+sign.position,VIEW.size)
+
+func cancel():
+	snapping=dragging
+	tracking=false
+	dragging=false
+	goal=roundf(offset/PITCH)*PITCH
+	wait=DWELL
+
+func scroll(dt,ui):
+	var end=limit()
+	if end<=0 or tracking or ui.legion.opened or ui.presets_open:return
+	if view().has_point(ui.mouse):
+		wait=DWELL
+		if ui.game.touch.pointer>=0 or not snapping:return
+	if offset!=goal:
+		offset=lerpf(offset,goal,1.-exp(-dt*10.))
+		if absf(goal-offset)<.5:
+			offset=goal
+			snapping=false
+		return
+	wait-=dt
+	if wait>0:return
+	if offset>=end:direction=-1
+	elif offset<=0:direction=1
+	snapping=false
+	goal=offset+direction*PITCH
+	wait=DWELL
+
+func consume(ui,e):
+	if not e is InputEventMouse:return false
+	if tracking:
+		if e is InputEventMouseMotion:
+			if limit()>0 and absf(e.position.x-anchor)>7.:dragging=true
+			if dragging:
+				offset=clampf(origin+anchor-e.position.x,0.,limit())
+				ui.suppress_hover()
+		elif e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
+			cancel()
+		return true
+	if not e is InputEventMouseButton or not e.pressed or not view().has_point(e.position):return false
+	if e.button_index==MOUSE_BUTTON_LEFT:
+		ui.clear_hover()
+		tracking=true
+		anchor=e.position.x
+		origin=offset
+		wait=DWELL
+	elif limit()>0 and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_LEFT,MOUSE_BUTTON_WHEEL_RIGHT]:
+		direction=1 if e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_RIGHT] else -1
+		offset=clampf(roundf(offset/PITCH)*PITCH+direction*PITCH,0.,limit())
+		cancel()
+		ui.clear_hover()
+	else:return false
+	return true
+
+func portrait_rect(i):
+	var start=(VIEW.size.x-mini(CAPACITY,enemies.size())*PITCH)*.5
+	return Rect2(start+i*PITCH+(PITCH-PORTRAIT)*.5-roundf(offset),6,PORTRAIT,PORTRAIT)
+
 func briefing(ui,data,level):
-	var enemies=[]
-	for k in data.plan:
-		if not enemies.has(k):enemies.append(k)
+	if level_id!=level:
+		level_id=level
+		stage_title=data.title
+		enemies.clear()
+		for k in data.plan:
+			if not enemies.has(k):enemies.append(k)
+		offset=0.
+		direction=1
+		cancel()
 	var t=minf(1.,age/.46)-1.
 	var dy=roundf(-104.*t*t*(2.5*-t-1.5))
 	panel=Rect2(985,25+dy,442,158)
-	ui.draw_set_transform(Vector2(0,dy))
+	sign.position.y=dy
+	var window=view()
+	hover_id=-1
+	for i in enemies.size():
+		var hit=portrait_rect(i)
+		hit.position+=window.position
+		hit=hit.intersection(window)
+		if not hit.has_area():continue
+		ui.boxes["intel_%d"%enemies[i]]=hit
+		if hit.has_point(ui.mouse) and not dragging and not ui.game.settings_open:hover_id=enemies[i]
+	sign.queue_redraw()
+	strip.queue_redraw()
+
+func paint_strip():
+	for i in enemies.size():
+		var r=portrait_rect(i)
+		if r.end.x>=0 and r.position.x<VIEW.size.x:strip.portrait_frame(r,enemies[i]==hover_id,enemies[i])
+
+func paint_sign(ui,gold):
 	for x in [1022,1390]:
 		ui.draw_line(Vector2(x,-14),Vector2(x,43),ui.COAL,14,true)
 		ui.draw_line(Vector2(x,-14),Vector2(x,43),ui.BRONZE,10,true)
@@ -82,7 +207,7 @@ func briefing(ui,data,level):
 	ui.plate(Rect2(985,25,442,158),ui.LEATHER,19.,5.)
 	ui.recess(Rect2(995,35,422,138),13.)
 	ui.sheet(Rect2(997,36,418,55),10.)
-	ui.label(1263,75,data.title,31,ui.SEPIA,true)
+	ui.label(1263,75,stage_title,31,ui.SEPIA,true)
 	for d in [-1,1]:
 		var p=Vector2(1263+99*d,64)
 		ui.draw_line(p,p+Vector2(d*29,0),ui.BRONZE,2.,true)
@@ -91,8 +216,8 @@ func briefing(ui,data,level):
 	var flag=[Vector2(1008,24),Vector2(1120,24),Vector2(1120,96),Vector2(1064,110),Vector2(1008,96)]
 	ui.draw_polyline(flag+[flag[0]],ui.COAL,7.,true)
 	ui.draw_polygon(flag,[Color("bc3925"),Color("dc5b3b"),Color("992517"),Color("b33c24"),Color("8e211b")])
-	ui.draw_polyline([Vector2(1013,30),Vector2(1013,92),Vector2(1064,104),Vector2(1115,92),Vector2(1115,30)],ui.GOLD,2,true)
-	ui.label(1064,73,"第 %d 关"%level,23 if level<100 else 19,ui.PEARL,true,true,3)
+	ui.draw_polyline([Vector2(1013,30),Vector2(1013,92),Vector2(1064,104),Vector2(1115,92),Vector2(1115,30)],gold,2,true)
+	ui.label(1064,73,"第 %d 关"%level_id,23 if level_id<100 else 19,ui.PEARL,true,true,3)
 	ui.tack(Vector2(1022,32),6.)
 	ui.tack(Vector2(1106,32),6.)
 	ui.tack(Vector2(1399,63),5.)
@@ -100,13 +225,3 @@ func briefing(ui,data,level):
 	ui.art("role",Rect2(1018,116,33,33))
 	ui.label(1083,144,"敌军",23,ui.PAPER,true)
 	ui.draw_line(Vector2(1129,107),Vector2(1129,160),ui.BRONZE,1.6)
-	var step=minf(78.,268./enemies.size())
-	for j in enemies.size():
-		var id=enemies[j]
-		var size=minf(63.,step-6.)*(.66+.34*smoothstep(.12+j*.06,.36+j*.06,age))
-		var center=Vector2(1271+(j-(enemies.size()-1)*.5)*step,133)
-		var r=Rect2(center-Vector2.ONE*size*.5,Vector2.ONE*size)
-		var hit=Rect2(r.position+Vector2(0,dy),r.size)
-		ui.boxes["intel_%d"%id]=hit
-		ui.portrait_frame(r,hit.has_point(ui.mouse) and not ui.game.settings_open,id)
-	ui.draw_set_transform(Vector2.ZERO)

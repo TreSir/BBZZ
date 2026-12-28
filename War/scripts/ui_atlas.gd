@@ -19,6 +19,7 @@ var textures={
 	"red":preload("res://art/ui/icons/red.png"),
 	"horn":preload("res://art/ui/icons/horn.png"),
 	"helmet":preload("res://art/ui/icons/helmet.png"),
+	"lock":preload("res://art/ui/icons/lock.png"),
 	"coin":preload("res://art/ui/icons/coin.png"),
 	"income":preload("res://art/ui/icons/income.png"),
 	"check":preload("res://art/ui/icons/check.png"),

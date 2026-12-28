@@ -1,24 +1,21 @@
 extends RefCounted
 const Tower=preload("res://scripts/tower.gd")
-const ROLES=["重盾前排","突击近战","连锁法术","大型群攻","集群近战","反大型","弓箭射手","后排刺客","群体治疗","大型攻城","残血猎手"]
 const SKILLS=["盾墙","突击","星弹连锁","狂暴进化","鼠群壮胆","破甲突刺","疾风连射","影遁","生命祈愿","践踏与破城","嗜血追猎"]
 const CRYSTAL_RANGE=490.
 const CRYSTAL_POWER=64
 const CRYSTAL_RATE=1.15
 signal event(kind,source,other,value)
-# Damage by target armour (light / heavy). The last field is structure damage.
-const UNITS=[
-	{"name":"山羊盾卫","desc":"抵挡四成远程伤害，每三击眩晕敌人。","cost":60,"gain":9,"food":2,"armor":1,"hp":310,"power":[26,15],"rate":1.25,"speed":124,"reach":76,"wind":.25,"size":82,"siege":14},
-	{"name":"狐面剑士","desc":"移速快，突进首击增伤，擅长追击法师。","cost":30,"gain":6,"food":1,"armor":0,"hp":112,"power":[24,10],"rate":.94,"speed":169,"reach":64,"wind":.24,"size":86,"siege":11},
-	{"name":"星羽法师","desc":"远程破重甲，每第三发星弹连锁两人。","cost":75,"gain":8,"food":2,"armor":0,"hp":103,"power":[24,51],"rate":1.42,"speed":116,"reach":336,"wind":.30,"size":72,"siege":21},
-	{"name":"小雪怪","desc":"存活 12 秒并参与 2 次击杀，进化为狂暴雪怪。","cost":120,"gain":8,"food":3,"armor":1,"hp":384,"power":[53,35],"rate":1.55,"speed":130,"reach":98,"wind":.42,"size":115,"siege":48},
-	{"name":"雪球鼠","desc":"附近每多一只友方雪球鼠，攻速提高 5%，最多提高 30%。","cost":20,"gain":4,"food":1,"armor":0,"hp":72,"power":[14,6],"rate":.97,"speed":152,"reach":59,"wind":.21,"size":56,"siege":7},
-	{"name":"冰角鹿枪兵","desc":"可隔着友军突刺，对雪怪和巨象额外造成 60% 伤害。","cost":45,"gain":7,"food":1,"armor":0,"hp":116,"power":[19,24],"rate":1.24,"speed":122,"reach":155,"wind":.27,"size":95,"siege":10},
-	{"name":"雪兔弓手","desc":"远射压制轻甲，每第四次攻击敌兵时连续射出三箭。","cost":65,"gain":8,"food":2,"armor":0,"hp":98,"power":[23,9],"rate":1.02,"speed":122,"reach":389,"wind":.23,"size":82,"siege":11},
-	{"name":"暗影鼬","desc":"首次接战越过前排突袭附近的法师、弓手或灵羊，首击增伤。","cost":90,"gain":8,"food":2,"armor":0,"hp":152,"power":[43,15],"rate":.86,"speed":175,"reach":72,"wind":.19,"size":75,"siege":10},
-	{"name":"铃兰灵羊","desc":"每 3 秒治疗附近最虚弱的友军及两名同伴，重复治疗效果递减。","cost":100,"gain":8,"food":3,"armor":0,"hp":143,"power":[8,5],"rate":1.5,"speed":114,"reach":240,"wind":.29,"size":83,"siege":5},
-	{"name":"冰川巨象","desc":"每第三击践踏并击退敌群。对水晶造成三倍攻城伤害。","cost":300,"gain":12,"food":6,"armor":1,"hp":936,"power":[77,69],"rate":1.84,"speed":85,"reach":126,"wind":.51,"size":148,"siege":50},
-	{"name":"幽牙猎狼","desc":"优先扑咬生命≤40% 的近敌，增伤 60%，击杀回复 20% 最大生命。","cost":70,"gain":7,"food":2,"armor":0,"hp":166,"power":[31,16],"rate":.88,"speed":185,"reach":78,"wind":.22,"size":85,"siege":10}]
+# Gameplay listeners must not depend on visual events or camera visibility.
+signal combat_event(kind:String,source,target,value)
+var stat_cache=[[],[]]
+const Encounter=preload("res://scripts/encounter.gd")
+var encounter
+var loot={}
+var drops_this_wave=0
+var loot_gold=0
+var drops=[]
+const Units=preload("res://scripts/unit_rules.gd")
+static var UNITS=Units.catalog()
 const WORLD=3680.
 const VIEW=1600.
 const GATE=226.
@@ -33,16 +30,25 @@ const TIME_LIMIT=600.
 const LEGION_SKILLS=preload("res://scripts/legion_skills.gd").DATA
 const SHOUT_CD=LEGION_SKILLS.rally.cooldown
 var legion_skill="rally"
+const Commanders=preload("res://scripts/commanders.gd")
+var leaders=["",""]
+var cannon_power=[CRYSTAL_POWER,CRYSTAL_POWER]
 
-func activate_legion_skill():
-	if not wave or won>=0 or shout[0]>.00001:return false
-	if legion_skill=="rally":return rally(0)
-	var data=LEGION_SKILLS[legion_skill]
+func activate_legion_skill(point:=Vector2.INF):
+	return cast(0,legion_skill,point)
+
+func cast(side:int,key:String,point:=Vector2.INF):
+	if not LEGION_SKILLS.has(key) or side not in [0,1]:return false
+	if not wave or won>=0 or shout[side]>.00001:return false
+	if key=="rally":return rally(side)
+	var data=LEGION_SKILLS[key]
+	if data.has("radius") and (not point.is_finite() or point.x<0 or point.x>WORLD or point.y<TOP or point.y>BOTTOM):return false
 	var affected=false
-	for s:Soldier in team[0]:
+	for s:Soldier in team[side]:
 		if s.dead:continue
-		match legion_skill:
-			"ward":
+		if data.has("radius") and point.distance_to(Vector2(s.x,s.y))>data.radius:continue
+		match key:
+			"ward","bastion":
 				s.barrier_max=s.cap*data.ratio
 				s.barrier=s.barrier_max
 				s.barrier_time=data.duration
@@ -51,7 +57,9 @@ func activate_legion_skill():
 				s.hp=minf(s.cap,s.hp+s.cap*data.ratio)
 				s.renew_time=data.visual_time
 		affected=true
-	if affected:shout[0]=data.cooldown
+	if affected:
+		shout[side]=data.cooldown
+		combat_event.emit("skill",side,point,key)
 	return affected
 
 const STEP=1./30.
@@ -107,6 +115,9 @@ class Soldier:
 	var lock:WeakRef
 	var previous:=Vector2.ZERO
 	var strength:=1.
+	var speed_factor:=1.
+	var rank_scale:=1.
+	var control_factor:=1.
 var wave=0
 var remaining=PERIOD
 var elapsed=0.
@@ -133,6 +144,7 @@ var route=Tower.STAGES[0].plan
 var route_index=0
 var cannons=[]
 var allowed=Tower.DEFAULT.duplicate()
+var automatic_enemy=true
 var ai_timer=0.
 var evolved=[0,0]
 var kills=[0,0]
@@ -160,21 +172,35 @@ func index_allies(t:int):
 func allies_at(x):
 	return nearby[floori(x/STRIP)+1]
 
-func configure(floor_id:int,roster:Array,skill:String=""):
+func configure(floor_id:int,roster:Array,skill:String="",effects:Array=[],commanders:Array=[]):
 	level=floor_id
 	var stage=Tower.stage(level)
 	route=stage.plan
+	encounter=Encounter.new(stage.encounter,Tower.terrain_key(level)) if stage.has("encounter") else null
 	legion_skill=skill if LEGION_SKILLS.has(skill) else "rally"
 	shout[0]=LEGION_SKILLS[legion_skill].initial
-	allowed=roster.duplicate()
-	gold[1]=Tower.funds(level)
-	income[1]=mini(MAX_INCOME,Tower.funds(level))
+	allowed=Tower.deployed(level,roster)
+	loot=stage.get("loot",{})
+	if automatic_enemy:
+		gold[1]=Tower.funds(level)
+		income[1]=mini(MAX_INCOME,Tower.funds(level))
+	for side in 2:
+		equip_leader(side,commanders[side] if side<commanders.size() else "",effects)
+
+func equip_leader(side:int,key:String,effects:Array):
+	var all_effects=effects.duplicate()
+	Commanders.apply(self,side,key,all_effects)
+	if side==0 and leaders[side]!="":legion_skill=leaders[side]
+	stat_cache[side].clear()
+	for k in UNITS.size():stat_cache[side].append(Units.modifiers(k,side,all_effects))
 
 func start():
 	if wave or won>=0:return
 	wave=1
-	think()
-	recruit(1)
+	combat_event.emit("start",null,null,level)
+	if automatic_enemy:
+		think()
+		recruit(1)
 
 func press(k):
 	if not wave or k<0 or k>=UNITS.size() or not allowed.has(k) or won>=0:return
@@ -195,6 +221,7 @@ func affordable(t,k):
 
 func payday():
 	wave+=1
+	drops_this_wave=0
 	remaining=PERIOD
 	history=[blank_roster(),blank_roster()]
 	for t in 2:
@@ -203,6 +230,7 @@ func payday():
 		bought[t]=0
 	ai_timer=0.
 	route_index=0
+	combat_event.emit("payday",null,null,wave)
 	event.emit("pay",null,null,income[0])
 
 func think():
@@ -217,7 +245,7 @@ func think():
 
 func recruit(t):
 	var k=selected[t]
-	if (t==0 and not pressed) or cooldown[t]>.00001 or not affordable(t,k):return
+	if (t==0 and (not pressed or k not in allowed)) or cooldown[t]>.00001 or not affordable(t,k):return
 	var data=UNITS[k]
 	gold[t]-=data.cost
 	left[t]-=data.food
@@ -239,11 +267,19 @@ func recruit(t):
 	s.x=GATE if t==0 else WORLD-GATE
 	s.previous=Vector2(s.x,s.y)
 	s.strength=Tower.strength(level) if t==1 else 1.
-	s.cap=roundf(data.hp*s.strength)
+	var hp_scale=s.strength
+	if not stat_cache[t].is_empty():
+		var stats=stat_cache[t][k]
+		hp_scale*=stats.health
+		s.strength*=stats.damage
+		s.speed_factor=stats.speed
+	s.cap=roundf(data.hp*hp_scale)
 	s.hp=s.cap
 	s.cd=.15
+	if encounter:encounter.promote(self,s)
 	team[t].append(s)
 	bought[t]+=1
+	combat_event.emit("spawn",s,null,data.cost)
 	event.emit("spawn",s,null,0)
 
 func rally(t):
@@ -253,11 +289,12 @@ func rally(t):
 		s.buff=LEGION_SKILLS.rally.duration
 		s.cd*=.5
 		event.emit("boost",s,null,0)
+	combat_event.emit("skill",t,Vector2.INF,"rally")
 	return true
 
 func hurt(s,amount,source,ranged=false):
 	if s.dead:return 0.
-	if ranged and s.type==0:amount*=.60
+	if ranged and s.type==0 and (not source or UNITS[source.type].attack!="magic"):amount*=Units.PERKS.ranged_taken
 	if s.buff>0:amount*=.75
 	if s.barrier>0:
 		var absorbed=minf(s.barrier,amount)
@@ -268,6 +305,7 @@ func hurt(s,amount,source,ranged=false):
 	if source and source.type==3 and not source.evo:
 		s.assists[source.id]=weakref(source)
 	s.hp-=amount
+	combat_event.emit("damage",source,s,amount)
 	s.flash=.105
 	if s.hp<=0:
 		s.dead=true
@@ -276,12 +314,20 @@ func hurt(s,amount,source,ranged=false):
 		for ref in s.assists.values():
 			var a=ref.get_ref()
 			if a and not a.dead:a.credit+=1
+		combat_event.emit("kill",source,s,amount)
+		if not loot.is_empty() and s.team==1 and source and source.team==0 and drops_this_wave<loot.limit and loot.tag in UNITS[s.type].tags:
+			drops_this_wave+=1
+			drops.append({"pos":Vector2(s.x,s.y),"gold":loot.gold,"born":ticks})
+			combat_event.emit("drop",source,s,loot.gold)
 		event.emit("fall",s,source,0)
+	if encounter:encounter.on_damage(self,s)
 	return amount
 
 func damage_crystal(s:Soldier,amount:int):
 	var enemy=1-s.team
+	if enemy==1 and encounter and encounter.boss and encounter.unit and not encounter.unit.dead:return
 	towers[enemy]=maxi(0,towers[enemy]-amount)
+	combat_event.emit("siege",s,enemy,amount)
 	event.emit("siege",s,null,amount)
 
 func impact(s:Soldier):
@@ -289,9 +335,9 @@ func impact(s:Soldier):
 	if s.target and not target:return
 	var enemy=1-s.team
 	var data=UNITS[s.type]
-	var scale=s.strength*(1.22 if s.evo else 1.)
+	var scale=s.strength*(Units.PERKS.evolve_power if s.evo else 1.)
 	if target==null:
-		var dmg=roundi(data.siege*scale*(3 if s.type==9 else 1))
+		var dmg=roundi(data.siege*scale*(Units.PERKS.siege_bonus if s.type==9 else 1.))
 		if s.type in [2,6,8]:
 			# A null bolt target means the far crystal. Siege never spends or
 			# advances a soldier combo, and a released shot survives its caster.
@@ -305,9 +351,8 @@ func impact(s:Soldier):
 		return
 	if target.dead or absf(target.x-s.x)>data.reach+72:return
 	s.strike+=1
-	var power=float(data.power[UNITS[target.type].armor])*scale
-	if s.type==5 and (target.type==3 or target.type==9):power*=1.60
-	if s.type==7 and s.strike==1:power*=1.65
+	var power=Units.damage(s.type,target.type)*scale
+	if s.type==7 and s.strike==1:power*=Units.PERKS.ambush
 	if s.type==6 or s.type==8:
 		var travel=absf(target.x-s.x)/835.+.06
 		for i in (3 if s.type==6 and s.strike%4==0 else 1):
@@ -319,9 +364,9 @@ func impact(s:Soldier):
 		var n=0
 		for unit:Soldier in team[enemy]:
 			if unit.dead or absf(unit.x-target.x)>139 or absf(unit.y-target.y)>105:continue
-			if unit!=target:hurt(unit,power*.55,s)
-			unit.x=clampf(unit.x+s.dir*(16. if unit.type==9 else 52.),GATE,WORLD-GATE)
-			unit.stun=.32
+			if unit!=target:hurt(unit,Units.damage(s.type,unit.type)*scale*.55,s)
+			unit.x=clampf(unit.x+s.dir*unit.control_factor*(16. if unit.type==9 else 52.),GATE,WORLD-GATE)
+			unit.stun=.32*unit.control_factor
 			n+=1
 			if n==6:break
 	if s.type==2:
@@ -329,27 +374,26 @@ func impact(s:Soldier):
 		event.emit("bolt",s,target,bolts.back()[3])
 		return
 	if s.type==1:
-		if s.strike==1:power*=1.35
-		if target.type==2:power*=1.55
+		if s.strike==1:power*=Units.PERKS.charge
 	if s.type==0 and s.strike%3==0:
-		target.stun=.62
-		power*=1.35
+		target.stun=Units.PERKS.bash_stun*target.control_factor
+		power*=Units.PERKS.bash_power
 	if s.type==3:
 		var more=3 if s.evo else 2
 		var radius=145. if s.evo else 94.
 		for unit in team[enemy]:
 			if unit==target or unit.dead:continue
 			if absf(unit.x-target.x)<radius and absf(unit.y-target.y)<radius*.8:
-				hurt(unit,float(data.power[UNITS[unit.type].armor])*scale*(.56 if s.evo else .44),s)
+				hurt(unit,Units.damage(s.type,unit.type)*scale*(.56 if s.evo else .44),s)
 				more-=1
 				if more==0:break
-	if s.type==10 and target.hp<=target.cap*.4:
-		power*=1.6
+	if s.type==10 and target.hp<=target.cap*Units.PERKS.execute_threshold:
+		power*=Units.PERKS.execute
 		event.emit("rend",s,target,0)
 	var dealt=hurt(target,power,s)
 	if s.type==10 and target.dead:
-		s.hp=minf(s.cap,s.hp+s.cap*.2)
-		event.emit("heal",s,s,s.cap*.2)
+		s.hp=minf(s.cap,s.hp+s.cap*Units.PERKS.kill_heal)
+		event.emit("heal",s,s,s.cap*Units.PERKS.kill_heal)
 	event.emit("hit",s,target,roundi(dealt))
 
 func heal(s:Soldier):
@@ -391,7 +435,7 @@ func find_enemy(s:Soldier)->Soldier:
 		if dx< -93. or dx>550.:continue
 		var score:=absf(dx)+absf(s.y-u.y)*.62
 		if u==current:score-=12.
-		if s.type==10 and u.hp<=u.cap*.4 and absf(dx)<=UNITS[10].reach and absf(s.y-u.y)<64.:score-=140.
+		if s.type==10 and u.hp<=u.cap*Units.PERKS.execute_threshold and absf(dx)<=UNITS[10].reach and absf(s.y-u.y)<64.:score-=140.
 		if score<best:
 			best=score
 			target=u
@@ -399,7 +443,7 @@ func find_enemy(s:Soldier)->Soldier:
 		s.leap=false
 		var far=0.
 		for u:Soldier in team[1-s.team]:
-			if u.dead or (u.type!=2 and u.type!=6 and u.type!=8):continue
+			if u.dead or "back" not in UNITS[u.type].tags:continue
 			var gap=(u.x-s.x)*s.dir
 			if gap>far and gap<548. and absf(u.y-s.y)<=164.:
 				target=u
@@ -477,11 +521,12 @@ func update_soldier(s:Soldier,dt:float):
 	if s.barrier_flash>0.:s.barrier_flash=maxf(0.,s.barrier_flash-dt)
 	if s.renew_time>0.:s.renew_time=maxf(0.,s.renew_time-dt)
 	s.age+=dt
-	if s.type==3 and s.evo==0 and s.age>=11.999999 and s.credit>=2:
+	if s.type==3 and s.evo==0 and s.age+.000001>=Units.PERKS.evolve_seconds and s.credit>=Units.PERKS.evolve_kills:
 		s.evo=1
-		s.cap+=50.
-		s.hp+=50.
+		s.cap+=Units.PERKS.evolve_health
+		s.hp+=Units.PERKS.evolve_health
 		evolved[s.team]+=1
+		combat_event.emit("evolve",s,null,1)
 		event.emit("evolve",s,null,1)
 	s.walk=false
 	if s.stun>0:return
@@ -493,10 +538,10 @@ func update_soldier(s:Soldier,dt:float):
 		for u:Soldier in allies_at(s.x):
 			if u!=s and u.type==4 and not u.dead and absf(u.x-s.x)<124. and absf(u.y-s.y)<108.:
 				s.surround+=1
-				if s.surround==6:break
-	var pace:=(1.35 if s.buff>0 else 1.)*(1.15 if s.evo else 1.)
+				if s.surround==Units.PERKS.swarm_cap:break
+	var pace:float=(1.35 if s.buff>0 else 1.)*(Units.PERKS.evolve_speed if s.evo else 1.)
 	var tick:=dt*pace
-	s.cd-=tick*(1.+.05*s.surround)
+	s.cd-=tick*(1.+Units.PERKS.swarm_speed*s.surround)
 	s.action=maxf(0,s.action-tick)
 	if s.pending:
 		s.wind-=tick
@@ -513,7 +558,7 @@ func update_soldier(s:Soldier,dt:float):
 	var distance=absf(victim.x-s.x) if victim else fort_dist
 	if victim and (victim.x-s.x)*s.dir< -data.reach:distance=data.reach
 	var reach=data.reach
-	if s.type==1 and victim and s.leap and distance>reach and distance<(274 if victim.type==2 else 165):
+	if s.type==1 and victim and s.leap and distance>reach and distance<(274 if "caster" in UNITS[victim.type].tags else 165):
 		s.leap=false
 		s.x+=s.dir*(distance-reach+3.)
 		distance=absf(s.x-victim.x)
@@ -532,7 +577,7 @@ func update_soldier(s:Soldier,dt:float):
 			match s.type:
 				0:s.shield_bash=victim!=null and s.strike%3==2
 				4:s.special_attack=s.surround>0
-				5:s.special_attack=victim!=null and victim.type in [3,9]
+				5:s.special_attack=victim!=null and "large" in UNITS[victim.type].tags
 				6:s.special_attack=victim!=null and s.strike%4==3
 				7:s.special_attack=victim!=null and s.strike==0
 				9:
@@ -543,7 +588,15 @@ func update_soldier(s:Soldier,dt:float):
 			s.action=data.wind*2.
 			s.cd=data.rate
 	elif s.action<=.08:
-		march(s,minf(data.speed*tick,distance-reach),dt,victim)
+		march(s,minf(data.speed*s.speed_factor*tick,distance-reach),dt,victim)
+
+const PICKUP_TICKS=24
+func collect_drops():
+	while not drops.is_empty() and ticks-drops[0].born>=PICKUP_TICKS:
+		var item=drops.pop_front()
+		gold[0]+=item.gold
+		loot_gold+=item.gold
+		combat_event.emit("pickup",0,item.pos,item.gold)
 
 func advance():
 	if won>=0 or wave==0:return
@@ -559,6 +612,7 @@ func advance():
 		won=2 if towers[0]==towers[1] else int(towers[1]>towers[0])
 		return
 	if remaining<=.000001:payday()
+	collect_drops()
 	ai_timer-=dt
 	for t in 2:
 		shout[t]=maxf(0.,shout[t]-dt)
@@ -567,10 +621,10 @@ func advance():
 		if t==0 and pressed and cooldown[t]>0.:
 			cooldown[t]-=dt
 		else:cooldown[t]=maxf(0.,cooldown[t]-dt)
-		if t==1 and cooldown[t]<=.00001 and ai_timer<=0:
+		if t==1 and automatic_enemy and cooldown[t]<=.00001 and ai_timer<=0:
 			think()
 			ai_timer=.4
-		recruit(t)
+		if t==0 or automatic_enemy:recruit(t)
 		cooldown[t]=maxf(0.,cooldown[t])
 		defense[t]-=dt
 		if defense[t]<=0:
@@ -584,17 +638,17 @@ func advance():
 			if mark:
 				defense[t]=CRYSTAL_RATE
 				var delay=.17+near/1480.
-				cannons.append([mark,delay])
+				cannons.append([mark,delay,cannon_power[t]])
 				event.emit("cannon",mark,null,delay)
 	for i in range(cannons.size()-1,-1,-1):
 		var shell=cannons[i]
 		shell[1]-=dt
 		if shell[1]<=0:
 			if not shell[0].dead:
-				hurt(shell[0],CRYSTAL_POWER,null)
+				hurt(shell[0],shell[2],null)
 				event.emit("defend",shell[0],null,0)
 			cannons.remove_at(i)
-	if shout[1]<=.00001 and ticks%15==0 and team[1].size()>=3:
+	if automatic_enemy and shout[1]<=.00001 and ticks%15==0 and team[1].size()>=3:
 		for s:Soldier in team[1]:
 			if s.pending:
 				rally(1)
@@ -613,11 +667,12 @@ func advance():
 					var extra=2
 					for u:Soldier in team[target.team]:
 						if u!=target and not u.dead and absf(u.x-target.x)<160 and absf(u.y-target.y)<104:
-							hurt(u,shot[2]*.72*UNITS[2].power[UNITS[u.type].armor]/UNITS[2].power[UNITS[target.type].armor],shot[0],true)
+							hurt(u,shot[2]*Units.PERKS.chain_ratio*Units.damage(2,u.type)/Units.damage(2,target.type),shot[0],true)
 							event.emit("chain",target,u,3-extra)
 							extra-=1
 							if extra==0:break
 			bolts.remove_at(i)
+	if encounter:encounter.advance(self,dt)
 	var first=0 if rng.randf()<.5 else 1
 	for t in [first,1-first]:
 		index_allies(t)

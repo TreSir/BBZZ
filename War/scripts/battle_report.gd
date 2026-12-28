@@ -148,7 +148,9 @@ func draw(ui):
 		ui.label(x-84,487,"敌方水晶" if i else "我方水晶",22,ui.PEARL)
 		ui.draw_string(ui.bold,Vector2(x+23,488),str(b.towers[i]),HORIZONTAL_ALIGNMENT_RIGHT,99,27,ui.LIGHT)
 	if age<.30:return
-	ui.label(800,566,"击败 %d 名敌军      ·      进化 %d 只雪怪"%[b.kills[0],b.evolved[0]],22,ui.PAPER,true)
+	var recap="击败 %d 名敌军  ·  进化 %d 只雪怪"%[b.kills[0],b.evolved[0]]
+	if not b.loot.is_empty():recap+="  ·  截获 %d 金"%b.loot_gold
+	ui.label(800,566,recap,22,ui.PAPER,true)
 	ui.button("stages" if won else "prepare",Rect2(485,588,304,74),"返回地图" if won else "调整阵容",ui.TIMBER,ui.INK,ui.PEARL,28)
 	var advance=won and ui.game.tower.can_play(b.level+1)
 	ui.primary("next" if advance else "reset",Rect2(811,588,304,74),"下一关" if advance else "重新挑战")

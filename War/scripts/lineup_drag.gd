@@ -3,7 +3,7 @@ extends "res://scripts/unit_art.gd"
 const REMOVE=-2
 const CANCEL=-1
 const PITCH=102
-const VISIBLE_SLOTS=8
+const VISIBLE_SLOTS=Rules.SLOTS
 const ROW=Rect2(76,750,PITCH*VISIBLE_SLOTS,126)
 const AREA=Rect2(31,750,906,127)
 var source=-1
@@ -182,6 +182,9 @@ func _draw():
 				id=roster[drop] if drop>=0 and drop!=i else -1
 			if hot:id=-1
 		portrait_frame(r,hot,id)
+		if i>=ui.Tower.capacity(ui.game.tower.level):
+			plate(Rect2(r.position+Vector2(5,61),Vector2(82,33)),TIMBER,6.,2.)
+			label(r.get_center().x,r.position.y+85,"替补",18,PEARL,true,true,2)
 		if dragging and hot:trace(r.grow(2),11.,AQUA,3.)
 
 func ghost():

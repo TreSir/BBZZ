@@ -68,7 +68,7 @@ func scroll_library():
 	click(658,460)
 	expect(game.pending_unit==10 and game.tower.roster==initial,"choose wolf for full roster")
 	click(95,810)
-	expect(game.pending_unit==-1 and game.tower.roster[0]==10 and game.tower.roster.size()==10,"replace first slot")
+	expect(game.pending_unit==-1 and game.tower.roster[0]==10 and game.tower.roster.size()==8,"replace first slot")
 	game.tower.roster=initial.duplicate()
 	grid.scroll_to(0)
 	var catalog=grid.catalog.duplicate()
@@ -206,8 +206,10 @@ func test():
 	await RenderingServer.frame_post_draw
 	expect(game.screen=="prepare","choose stage from map")
 	await scroll_library()
-	click(141,469)
-	expect(game.ui.library.catalog==[2,6],"ranged filter")
+	var groups=[[0,3],[1,7,9,10],[2,4,5,6],[8]]
+	for i in groups.size():
+		click(141,294+i*87)
+		expect(game.ui.library.catalog==groups[i],"tactical filter %d"%i)
 	click(140,205)
 	game.ui.library.scroll_to(217.)
 	var pinned=game.ui.preview
@@ -217,13 +219,13 @@ func test():
 	expect(game.ui.last_hover=="unit_9" and game.ui.preview==pinned,"elephant tooltip")
 	game.ui.library.scroll_to(0.)
 	click(330,460)
-	expect(game.tower.roster.size()==9,"remove member")
+	expect(game.tower.roster.size()==7,"remove member")
 	click(95,810)
 	click(205,810)
 	expect(game.tower.roster[0]==0 and game.ui.preview==1,"click to inspect only")
 	drag_member(Vector2(95,810),Vector2(205,810))
 	click(1101,710)
-	expect(game.tower.saves[0].size()==9 and game.tower.saves[0][0]==1,"save preset")
+	expect(game.tower.saves[0].size()==7 and game.tower.saves[0][0]==1,"save preset")
 	await shot("saved")
 	click(923,711)
 	await shot("presets")
@@ -245,7 +247,7 @@ func test():
 	click(658,231)
 	click(1040,810)
 	expect(game.ui.legion.opened,"legion menu in lineup")
-	click(860,510)
+	click(860,380)
 	expect(game.tower.equipped()=="ward","select ward for second preset")
 	click(1101,710)
 	expect(game.tower.saves[1]==[0,2] and game.tower.saves[2].is_empty(),"save independent second preset")
@@ -258,7 +260,7 @@ func test():
 	await shot("saved-two")
 	click(884,478)
 	await shot("back-one")
-	expect(game.tower.roster==game.tower.saves[0] and game.tower.roster.size()==9,"load first preset")
+	expect(game.tower.roster==game.tower.saves[0] and game.tower.roster.size()==7,"load first preset")
 	expect(game.tower.equipped()=="rally","first preset restores rally")
 	click(1101,710)
 	expect(game.pending_save==0,"confirm before overwrite")
@@ -274,10 +276,10 @@ func test():
 	await shot("one")
 	expect(game.tower.roster==game.tower.saves[0] and game.tower.saves[1]==[0,2],"draft isolated")
 	click(330,460)
-	expect(game.tower.roster.size()==10,"fill tenth slot by selecting unit")
+	expect(game.tower.roster.size()==8,"fill eighth slot by selecting unit")
 	game.ui.lineup_drag.advance(1.)
 	click(844,810)
-	expect(game.ui.preview==game.tower.roster[9],"scroll to newly added tenth unit")
+	expect(game.ui.preview==game.tower.roster[7],"show newly added eighth unit")
 	click(1297,786)
 	await shot("countdown")
 	var b=game.b
@@ -292,7 +294,7 @@ func test():
 	expect(b.history[0][game.tower.roster[0]]==2 and b.history[0][game.tower.roster[3]]==1 and not b.pressed,"taps")
 	var e=InputEventMouseButton.new()
 	e.button_index=1
-	e.position=Vector2(364,820)
+	e.position=Vector2(409,820)
 	e.pressed=true
 	inject(e)
 	await create_timer(.63).timeout
@@ -303,8 +305,8 @@ func test():
 	await create_timer(.54).timeout
 	expect(b.bought[0]==count and not b.pressed,"release")
 	b.gold[0]=5000
-	for k in [KEY_T,KEY_Y,KEY_U,KEY_I,KEY_O,KEY_P]:press(k)
-	for k in game.tower.roster.slice(4,10):expect(b.history[0][k]==1,"hotkey for %d"%k)
+	for k in [KEY_T,KEY_Y,KEY_U,KEY_I]:press(k)
+	for k in game.tower.roster.slice(4,8):expect(b.history[0][k]==1,"hotkey for %d"%k)
 	await create_timer(1.05).timeout
 	await shot("base")
 	click(1408,40)
@@ -404,7 +406,7 @@ func test():
 	var new_save=game.Tower.new()
 	new_save.save_path=game.tower.save_path
 	new_save.restore()
-	expect(new_save.unlocked==2 and new_save.saves[0][0]==1 and new_save.saves[0].size()==9,"saved to disk")
+	expect(new_save.unlocked==2 and new_save.saves[0][0]==1 and new_save.saves[0].size()==7,"saved to disk")
 	press(KEY_ESCAPE)
 	press(KEY_ESCAPE)
 	press(KEY_ENTER)

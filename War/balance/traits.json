@@ -1,0 +1,21 @@
+{
+  "anti_large": 1.6,
+  "ranged_taken": 0.6,
+  "siege_bonus": 3.0,
+  "execute": 1.6,
+  "ambush": 1.65,
+  "charge": 1.35,
+  "vs_caster": 1.25,
+  "evolve_seconds": 12,
+  "evolve_kills": 2,
+  "evolve_health": 50,
+  "evolve_power": 1.22,
+  "evolve_speed": 1.15,
+  "swarm_speed": 0.05,
+  "swarm_cap": 6,
+  "execute_threshold": 0.4,
+  "kill_heal": 0.2,
+  "chain_ratio": 0.72,
+  "bash_stun": 0.62,
+  "bash_power": 1.35
+}

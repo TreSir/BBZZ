@@ -63,6 +63,7 @@ func _process(dt):
 		queue_redraw()
 	if game.screen=="prepare" and not game.settings_open:
 		camp.advance(dt,preview)
+		camp.scroll(dt,self)
 		camp.update_showcase(self)
 		lineup_drag.advance(dt)
 	report.age=report.age+dt if game.result else 0.
@@ -222,6 +223,7 @@ func prepare():
 	var drop=roundf(-68.*game.transition.settle(.14,.35))
 	plaque(Rect2(117,12+drop,257,66))
 	label(245,58+drop,"出战准备",34,SEPIA,true)
+	var cap=Tower.capacity(t.level)
 	sprite_button("title","home",Rect2(1440,11,64,64))
 	sprite_button("settings","gear",Rect2(1518,11,63,62))
 	label(354,136,"共 %d 种"%library.catalog.size(),19,PEARL,true)
@@ -248,7 +250,7 @@ func prepare():
 		label(1253,579,"点击兵种查看",24,PEARL,true,true,5)
 	plate(Rect2(43,675,397,76),LEATHER,16.)
 	art("helmet",Rect2(75,690,43,46))
-	label(139,723,"出战阵容  %d / 10"%t.roster.size(),30,LIGHT,false,true,5)
+	label(139,723,"出战阵容  %d / %d"%[mini(t.roster.size(),cap),cap],30,LIGHT,false,true,5)
 	lineup_drag.paint()
 	primary("challenge",Rect2(1181,750+roundf(86.*game.transition.settle(.245,.32)),380,126),"开始挑战")
 	if lineup_drag.dragging:
@@ -259,8 +261,8 @@ func prepare():
 	if game.pending_unit>=0:msg="点击下方头像，换上"+Rules.UNITS[game.pending_unit].name
 	if camp.panel.has_point(mouse):msg=data.intel
 	preset_controls()
-	if not presets_open and boxes.get("save_%d"%preset,Rect2()).has_point(mouse) and msg=="":msg="保存兵种和军团技到"+PRESET_NAMES[preset]
-	if msg!="" and not presets_open:
+	if not presets_open and boxes.get("save_%d"%preset,Rect2()).has_point(mouse) and msg=="":msg="保存兵种和指挥官到"+PRESET_NAMES[preset]
+	if msg!="" and not presets_open and not legion.opened:
 		plate(Rect2(451,612,544,55),TIMBER,14.,3.)
 		label(723,647,msg,19,LIGHT,true,true,3)
 
@@ -285,25 +287,30 @@ func preset_controls():
 			else:
 				for i in mini(3,lineup.size()):
 					portrait_frame(Rect2(784+i*36,y+15,36,37),false,lineup[i])
-				label(937,y+41,"%d / 10"%lineup.size(),18,PEARL,true)
+				label(937,y+41,"%d / %d"%[lineup.size(),Rules.SLOTS],18,PEARL,true)
 			var key=game.tower.equipped(j)
 			legion.icon(self,key,Vector2(1001,y+33),20.)
 			draw_arc(Vector2(1001,y+33),21,0,TAU,48,legion.SKILLS[key].color,1.5,true)
-			label(1070,y+40,legion.SKILLS[key].name,19,LIGHT,true)
-	var selector=Rect2(840,679,212,62)
+			label(1070,y+40,legion.LEADERS[key].name,19,LIGHT,true)
+	var bar=Rect2(840,679,299,62)
+	var save_rect=Rect2(bar.end.x-74,bar.position.y,74,bar.size.y)
+	var selector=Rect2(bar.position,Vector2(bar.size.x-save_rect.size.x,bar.size.y))
 	boxes["presets"]=selector
-	var hot=selector.has_point(mouse) and not game.settings_open
-	plate(selector,TIMBER,11.,3.,hot)
-	if hot:trace(selector,10.,AQUA)
-	label(921,720,PRESET_NAMES[preset],26,LIGHT,true,true,4)
+	boxes["save_%d"%preset]=save_rect
+	var enabled=not game.settings_open and not legion.opened and not lineup_drag.dragging
+	var hot=enabled and selector.has_point(mouse)
+	var save_hot=enabled and not presets_open and save_rect.has_point(mouse)
+	plate(bar,TIMBER,11.,3.)
+	var divider=save_rect.position+Vector2(0,10)
+	draw_line(divider,divider+Vector2(0,42),COAL,3.)
+	draw_line(divider+Vector2.RIGHT,divider+Vector2(1,42),BRONZE,1.)
+	label(931,720,PRESET_NAMES[preset],26,AQUA if hot or presets_open else LIGHT,true,true,4)
 	var d=-1 if presets_open else 1
-	var p=Vector2(1012,710)
+	var p=Vector2(1025,710)
 	var arrow=PackedVector2Array([p+Vector2(-13,-7*d),p+Vector2(13,-7*d),p+Vector2(0,10*d)])
 	draw_polyline([arrow[0],arrow[1],arrow[2],arrow[0]],INK,5.,true)
 	draw_colored_polygon(arrow,PEARL)
-	var save_rect=Rect2(1066,676,75,68)
-	boxes["save_%d"%preset]=save_rect
-	var edge=55 if save_rect.has_point(mouse) and not game.settings_open else 49
+	var edge=46 if save_hot else 40
 	art("check" if game.pending_save==preset else "save",Rect2(save_rect.get_center()-Vector2.ONE*edge*.5,Vector2.ONE*edge))
 
 func countdown():
@@ -318,7 +325,7 @@ func countdown():
 	draw_string_outline(bold,pos+Vector2(0,6),msg,0,-1,size,15,Color(COAL,alpha))
 	draw_string_outline(bold,pos,msg,0,-1,size,11,Color("763118",alpha))
 	draw_string(bold,pos,msg,0,-1,size,Color(PEARL,alpha))
-	if not begin:label(800,688,"点击出兵，按住连续出兵",24,PEARL,true,true,6)
+	if not begin:label(800,688,"按住连续出兵，另一指可拖动战场" if game.mobile else "点击出兵，按住连续出兵",24,PEARL,true,true,6)
 
 func audio_row(is_music:bool):
 	var track=MUSIC_VOLUME if is_music else VOLUME
@@ -420,16 +427,19 @@ func header():
 	sprite_button("pause","resume" if paused else "pause",Rect2(1448,7,72,74))
 	sprite_button("settings","settings",Rect2(1524,7,72,74))
 	var line=244 if test_bar.opened else 127
-	if game.alert_time>0:notice(511,line,"我方水晶正在受击",21,PEARL)
-	if b.shout[1]>40.:notice(1085,line,"敌军发动战吼",21,PEARL)
-	if b.elapsed>=540:notice(800,line+6,"距终局 %d 秒"%ceili(600.-b.elapsed))
+	if game.alert_time>0:notice(339,line,"我方水晶正在受击",21,PEARL)
+	if b.shout[1]>40.:notice(1260,line,"敌军发动战吼",21,PEARL)
+	if b.elapsed>=540:notice(800,line+91,"距终局 %d 秒"%ceili(600.-b.elapsed))
 
 func card(slot):
-	var i=game.tower.roster[slot] if slot<game.tower.roster.size() else -1
+	var i=b.allowed[slot] if slot<b.allowed.size() else -1
 	var x=0
 	var r=Rect2(0,0,82,133)
 	Trim.stamp(self,trim_texture,Rect2(-Trim.PAD,Trim.CARD),Trim.card_position(i))
-	if i<0:return
+	if i<0:
+		if slot>=Tower.capacity(b.level):
+			art("lock",Rect2(21,45,40,40))
+		return
 	var d=Rules.UNITS[i]
 	var down=b.pressed and b.selected[0]==i
 	focus_portrait(Rect2(5,5,72,71),i,orders.clock,orders.zoom[slot])
@@ -476,7 +486,9 @@ func minimap():
 	draw_rect(view,Color(1,1,1,.055))
 	draw_rect(view,LIGHT,false,2.)
 	if not game.follow:
-		button("front",Rect2(1364,728,144,34),"回前线   F",STEEL,INK,GOLD,16)
+		if game.mobile:
+			button("front",Rect2(1346,717,180,46),"回前线",STEEL,INK,GOLD,22)
+		else:button("front",Rect2(1364,728,144,34),"回前线   F",STEEL,INK,GOLD,16)
 
 func footer():
 	Trim.stamp(self,trim_texture,Trim.BOTTOM,Vector2(0,120))
@@ -504,7 +516,7 @@ func footer():
 	if b.pressed and not b.affordable(0,b.selected[0]):
 		notice(800,616,"本轮人口不足" if b.left[0]<Rules.UNITS[b.selected[0]].food else "金币不足")
 	if game.ttl>0 and not game.result and not game.pause:
-		var toast_y=294 if test_bar.opened else 183
+		var toast_y=294 if test_bar.opened else (206 if b.encounter else 183)
 		if orders.payout.age<.98:toast_y+=48
 		notice(800,toast_y,game.toast,22)
 
@@ -539,7 +551,7 @@ func soldier_at():
 		if not selected or o.s.y>selected.y:selected=o.s
 	return selected
 
-const INFO_SIZE=Vector2(528,400)
+const INFO_SIZE=Vector2(528,440)
 
 func stat_cell(p:Vector2,key,title,value,color=LIGHT):
 	art(key,Rect2(p.x,p.y-21,25,25))
@@ -554,16 +566,24 @@ func unit_info(k,unit,x,y):
 	portrait_frame(Rect2(x+24,y+18,72,72),false,k)
 	var evolved=unit and unit.evo
 	var title="狂暴雪怪" if evolved else d.name
+	if unit and b.encounter and unit==b.encounter.unit:title=b.encounter.title
 	label(x+112,y+47,title,26,PEARL)
 	if unit:label(x+462,y+46,"敌方" if unit.team else "我方",18,Color("ff9b84") if unit.team else Color("80ceff"),true)
-	art("role",Rect2(x+111,y+59,24,24))
-	label(x+142,y+79,Rules.ROLES[k],18,DIM)
-	art("heavy_armor" if d.armor else "light_armor",Rect2(x+284,y+59,24,24))
-	label(x+315,y+79,"重甲" if d.armor else "轻甲",18,DIM)
-	var hp_text="%d / %d"%[ceili(unit.hp),unit.cap] if unit else str(d.hp)
-	var power=(unit.strength if unit else 1.)*(1.22 if evolved else 1.)
-	var speed=(1.35 if unit and unit.buff>0 else 1.)*(1.15 if evolved else 1.)
-	var interval=d.rate/(speed*(1.+.05*(unit.surround if unit else 0)))
+	label(x+113,y+79,"战术定位",17,DIM)
+	label(x+194,y+80,Rules.Units.ROLES[d.role],20,GOLD)
+	art("heavy_armor" if d.armor=="heavy" else "light_armor",Rect2(x+284,y+59,24,24))
+	label(x+315,y+79,Rules.Units.ARMOR_NAMES[d.armor]+"  ·  "+Rules.Units.ATTACK_NAMES[d.attack],18,DIM)
+	label(x+257,y+46,d.hint,18,AQUA)
+	var stats={"health":1.,"damage":1.}
+	if not unit and game.screen=="prepare" and not str(at(mouse)).begins_with("intel_"):
+		var profile=legion.LEADERS[game.tower.equipped()]
+		if profile.has("modifier"):stats=Rules.Units.modifiers(k,0,[profile.modifier])
+	elif not unit and game.screen=="battle" and not b.stat_cache[0].is_empty():
+		stats=b.stat_cache[0][k]
+	var hp_text="%d / %d"%[ceili(unit.hp),unit.cap] if unit else str(roundi(d.hp*stats.health))
+	var power=(unit.strength if unit else stats.damage)*(Rules.Units.PERKS.evolve_power if evolved else 1.)
+	var speed=(1.35 if unit and unit.buff>0 else 1.)*(Rules.Units.PERKS.evolve_speed if evolved else 1.)
+	var interval=d.rate/(speed*(1.+Rules.Units.PERKS.swarm_speed*(unit.surround if unit else 0)))
 	var left=Vector2(x+28,y+131)
 	var right=Vector2(x+280,y+131)
 	var row=Vector2(0,43)
@@ -573,30 +593,38 @@ func unit_info(k,unit,x,y):
 	stat_cell(right,"income","每轮收入","+%d"%d.gain,GOLD)
 	stat_cell(left+row,"health","生命",hp_text)
 	stat_cell(right+row,"population","占用人口",d.food)
-	stat_cell(left+row*2,"attack","对轻 / 重甲","%d / %d"%[roundi(d.power[0]*power),roundi(d.power[1]*power)])
+	var damage=[]
+	for armor in Rules.Units.ARMOR:damage.append(roundi(Rules.Units.against(k,armor)*power))
+	stat_cell(left+row*2,"attack","轻中重","%d/%d/%d"%damage)
 	stat_cell(right+row*2,"interval","攻击间隔","%.2f 秒"%interval)
 	stat_cell(left+row*3,"range","射程",d.reach)
-	stat_cell(right+row*3,"speed","移速",roundi(d.speed*speed))
-	sheet(Rect2(x+19,y+283,490,98),11.)
-	art("skill_%d"%k,Rect2(x+31,y+297,70,70))
-	label(x+115,y+312,Rules.SKILLS[k],21,SEPIA)
+	stat_cell(right+row*3,"speed","移速",roundi(d.speed*speed*(unit.speed_factor if unit else 1.)))
+	var traits=Rules.Units.traits_for(d)
+	var step=minf(105.,490./traits.size())
+	for i in traits.size():
+		var tx=x+19+i*step
+		cut(Rect2(tx,y+280,step-5,32),7.,Color("38261d"),Color("312017"))
+		label(tx+step*.5-2,y+303,traits[i],17,AQUA if i==0 else PEARL,true)
+	sheet(Rect2(x+19,y+323,490,98),11.)
+	art("skill_%d"%k,Rect2(x+31,y+337,70,70))
+	label(x+115,y+352,Rules.SKILLS[k],21,SEPIA)
 	var desc=d.desc
 	if k==3 and unit:
-		desc="已进化，重拳范围和伤害提升。" if evolved else "已存活 %d / 12 秒，参与击杀 %d / 2。"%[mini(int(unit.age),12),mini(unit.credit,2)]
+		desc="已进化，重拳范围和伤害提升。" if evolved else "已存活 %d / %d 秒，参与击杀 %d / %d。"%[int(unit.age),Rules.Units.PERKS.evolve_seconds,unit.credit,Rules.Units.PERKS.evolve_kills]
 	if font.get_string_size(desc,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x>378:
 		# Prefer a complete clause to an isolated word on the second line.
 		for i in range(7,desc.length()-1):
 			if desc[i] in "，。" and font.get_string_size(desc.left(i+1),0,-1,17).x<=378 and font.get_string_size(desc.substr(i+1),0,-1,17).x<=378:
 				desc=desc.insert(i+1,"\n")
 				break
-	draw_multiline_string(font,Vector2(x+115,y+340),desc,HORIZONTAL_ALIGNMENT_LEFT,378,17,2,TIMBER)
+	draw_multiline_string(font,Vector2(x+115,y+380),desc,HORIZONTAL_ALIGNMENT_LEFT,378,17,2,TIMBER)
 
 func tip():
 	var h=at(mouse)
 	var k=-1
 	var unit=null
 	var menu=game.screen=="prepare"
-	if h is int and h<game.tower.roster.size():k=game.tower.roster[h]
+	if h is int and h<b.allowed.size():k=b.allowed[h]
 	elif h is String:
 		if h.begins_with("unit_") or h.begins_with("intel_"):k=int(h.get_slice("_",1))
 		elif h.begins_with("slot_"):k=game.tower.roster[int(h.get_slice("_",1))]
@@ -614,7 +642,8 @@ func tip():
 		hover_since=Time.get_ticks_msec()
 		last_hover=h
 	if suppressed and mouse.distance_to(suppress_at)>10. and unit:suppressed=false
-	if game.b.pressed or game.drag!="" or suppressed or (not game.pause and Time.get_ticks_msec()-hover_since<225):return
+	if game.b.pressed or game.drag!="" or suppressed:return
+	if not game.pause and not game.touch.holding() and Time.get_ticks_msec()-hover_since<225:return
 	if k>=0:
 		var x=clampf(mouse.x-INFO_SIZE.x*.5,12.,1588.-INFO_SIZE.x)
 		var y=BOTTOM-INFO_SIZE.y-58.
@@ -625,13 +654,69 @@ func tip():
 			if menu and h.begins_with("unit_"):
 				var card=library.card_at(mouse)
 				x=card.position.x-INFO_SIZE.x-18 if card.position.x>560 else card.end.x+18
-				y=clampf(card.get_center().y-INFO_SIZE.y*.5,120.,262.)
+				y=clampf(card.get_center().y-INFO_SIZE.y*.5,120.,660.-INFO_SIZE.y)
 		unit_info(k,unit,x,y)
 	elif h=="act":legion.tooltip(self,b)
 	elif not game.pause and h=="map":
-		var msg="点按或拖动小地图，按 F 回到前线"
+		var msg="点按或拖动小地图，点上方按钮回前线" if game.mobile else "点按或拖动小地图，按 F 回到前线"
 		box(Rect2(1090,647,486,48),PANEL,INK,0,8)
 		label(1333,678,msg,18,LIGHT,true)
+
+func encounter_overlay(enc):
+	var s=enc.unit
+	if not s or s.dead or test_bar.opened:return
+	var danger=enc.wind>0.
+	var color=Color("ff7253") if enc.phase==2 or danger else GOLD
+	var title=enc.title
+	if enc.boss:title+="  ·  "+("狂暴" if enc.phase==2 else "守护")
+	var x=s.x-game.cam_display
+	if x<0:title="◀ "+title
+	elif x>1600:title+=" ▶"
+	var r=Rect2(569,105,462,68)
+	plate(r,TIMBER,14.,3.)
+	label(592,134,title,20,color)
+	label(937,134,"%d / %d"%[ceili(s.hp),s.cap],18,PEARL,true)
+	gauge(Rect2(591,144,418,13),s.hp/s.cap,color)
+	if enc.boss and enc.phase==1:draw_line(Vector2(800,141),Vector2(800,160),PEARL,2.)
+	if x>=0 and x<=1600:
+		var top=Vector2(x,s.y-Rules.UNITS[s.type].size*s.rank_scale-64.)
+		draw_colored_polygon([top+Vector2(-12,-12),top+Vector2(12,-12),top+Vector2(0,4)],color)
+		label(x,top.y-19,"首领" if enc.boss else "精英",19,color,true,true,5)
+	if not danger and enc.flash<=0.:return
+	var p=enc.center-Vector2(game.cam_display,0.)
+	var f=1.-enc.wind/enc.spec.wind
+	var alpha=1. if danger else enc.flash/.32
+	var red=Color("ff4b35")
+	draw_circle(p,enc.radius,Color(red,(.10+.17*f)*alpha))
+	draw_arc(p,enc.radius,0,TAU,72,Color(red,.9*alpha),4.,true)
+	draw_arc(p,enc.radius-6.,-PI*.5,TAU*f-PI*.5,72,Color(PEARL,alpha),3.,true)
+	if danger:
+		var countdown="%s  %.1f 秒"%[enc.spec.move,enc.wind]
+		label(clampf(p.x,168,1432),p.y-enc.radius-10,countdown,23,LIGHT,true,true,6)
+	else:
+		draw_circle(p,enc.radius*(1.-alpha),Color(GOLD,alpha*.6),false,6.,true)
+
+func tactical_overlay():
+	if b.encounter:encounter_overlay(b.encounter)
+	for item in b.drops:
+		var t=float(b.ticks-item.born)/Rules.PICKUP_TICKS
+		var p=item.pos-Vector2(game.cam_display,48.+sin(t*PI)*42.)
+		p=p.lerp(Vector2(53,768),smoothstep(.45,1.,t))
+		art("coin",Rect2(p-Vector2.ONE*17.,Vector2.ONE*34.))
+		label(p.x,p.y-23,"+%d"%item.gold,21,GOLD,true,true,4)
+	if not game.aiming:return
+	notice(800,242,"定点壁垒  ·  按住战场预览，松手施放，再点技能取消",21,AQUA)
+	if mouse.y<105 or mouse.y>=BOTTOM or mouse.x<0 or mouse.x>=1600:return
+	var center=game.aim_point(mouse)
+	var p=center-Vector2(game.cam_display,0.)
+	var radius=Rules.LEGION_SKILLS[b.legion_skill].radius
+	draw_circle(p,radius,Color(AQUA,.12))
+	draw_arc(p,radius,0,TAU,72,AQUA,3.,true)
+	draw_circle(p,6.,PEARL)
+	for s in b.team[0]:
+		var pos=Vector2(s.x,s.y)
+		if not s.dead and pos.distance_to(center)<=radius:
+			draw_arc(pos-Vector2(game.cam_display,0.),27.,0,TAU,40,GOLD,3.,true)
 
 func _draw():
 	b=game.b
@@ -641,6 +726,7 @@ func _draw():
 	legion.flame.visible=game.screen=="battle" and not game.result and not game.settings_open
 	modes.visible=game.screen=="modes"
 	library.back.visible=game.screen=="prepare"
+	camp.sign.visible=library.back.visible
 	if not library.back.visible:
 		camp.spot.hide()
 		display_idle(-1)
@@ -653,8 +739,10 @@ func _draw():
 		"prepare":
 			prepare()
 			legion.selector(self)
-			if not legion.opened and not presets_open and not game.settings_open and not library.tracking and lineup_drag.source<0 and not lineup_drag.sliding:tip()
+			var inspecting=not library.tracking or (game.touch.holding() and not library.dragging)
+			if not legion.opened and not presets_open and not game.settings_open and inspecting and not camp.dragging and lineup_drag.source<0 and not lineup_drag.sliding:tip()
 		"battle":
+			if not game.result and not game.settings_open:tactical_overlay()
 			draw_set_transform(game.transition.top)
 			header()
 			draw_set_transform(game.transition.bottom)
@@ -675,7 +763,7 @@ func _draw():
 				if game.pause and not game.settings_open:
 					label(800,468,"暂停",70,PEARL,true,true,10)
 				if not game.settings_open:
-					if (b.wave or game.pause or legion.AREA.has_point(mouse)) and not (test_bar.opened and test_bar.PANEL.has_point(mouse)):tip()
+					if not game.aiming and (b.wave or game.pause or legion.AREA.has_point(mouse)) and not (test_bar.opened and test_bar.PANEL.has_point(mouse)):tip()
 					if test_bar.opened:test_bar.paint(self)
 	if game.settings_open:audio_settings()
 	if game.show_fps:label(24,123,"%d FPS    %d 兵"%[game.last_fps,game.sprites.size()],18,CYAN,false,true,4)

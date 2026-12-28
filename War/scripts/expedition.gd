@@ -162,6 +162,12 @@ func paint(ui):
 			ui.label(p.x,p.y+8,str(level),22 if level<100 else 18,Color("e1ccb1"),true,true,3)
 			ui.draw_circle(p+Vector2(25,-22),16,ui.COAL,true,-1,true)
 			ui.padlock(p+Vector2(25,-22),Color("e5c49b"))
+		var stage=Tower.stage(level)
+		if stage.has("encounter") or stage.has("capacity"):
+			var special="突袭" if stage.has("capacity") else ("首领" if stage.encounter=="boss" else "精英")
+			var badge=Rect2(p.x-71,p.y-51,59,30)
+			ui.plate(badge,Color("87382a") if special=="首领" else ui.TIMBER,7.,2.)
+			ui.label(p.x-42,p.y-29,special,17,ui.GOLD,true)
 		var tag=Rect2(p.x-67,p.y+radius+4,134,34)
 		if open:ui.sheet(tag,9.,hot)
 		else:ui.cut(tag,10.,Color("48382ef5"),Color("32241ef5"))

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>暴兵战争 · 克制热力图</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1250px;background:#101922;color:#fff0d7;padding:32px 3vw;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+h1{font-size:30px;margin:4px 0;color:#ffda91}small,p{color:#c1cede}nav{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 12px}button{font:inherit;border:1px solid #395168;background:#1c2c3c;color:#dfedfa;cursor:pointer;border-radius:7px;padding:7px 15px}button.active{background:#ffcf79;color:#342209;font-weight:700}
+section{overflow:auto;border:1px solid #2f4558;border-radius:12px}table{font-size:14px;min-width:100%;border-spacing:3px;text-align:center;font-variant-numeric:tabular-nums}th{height:49px;min-width:80px;background:#162434;font-weight:500;color:#c6daee}tr>:first-child{position:sticky;left:0;min-width:98px}td{padding:0}td button{border:0;width:100%;padding:12px 2px;font-weight:700;color:white}td button:hover,td button:focus,td button.picked{outline:2px solid #fde3a2;outline-offset:-2px}output{display:block;margin:14px 0;color:#f5ddae;font-size:18px}a{color:#8de0de}em{font-style:normal;color:#ffa693}strong{color:#76ded3}
+</style>
+<header><small>暴兵战争　/　战斗模拟</small><h1>兵种克制热力图</h1><small id="summary"></small></header>
+<nav></nav><p id="intro"></p>
+<p><button id="metric">切换到场均余血差</button></p><section><table></table></section>
+<output aria-live="polite"></output>
+<p><strong>青色占优</strong>　<em>红色落后</em>　灰色接近持平。行进攻列，双方轮换左右。得分率中平局计半分。余血差按行方存活总生命减去列方计算，仅作平局分析，不改变胜负。点格子查看明细。</p>
+<p>模拟使用第一关地形与正常水晶防御。单波先全灭者负，双方全灭计平。混编和指挥官部署 5 轮，第 150 秒停援，再战最多 60 秒，以清场或破城决胜。打满时间比较水晶血量。结果仅反映当前预算、出兵策略与样本，不能直接当成玩家胜率。<a href="对局.csv">查看逐局数据</a></p>
+<script>
+const data=__REPORT__;
+const descriptions={'等人口':'每方 12 人口，金币充足，一次部署。','混编与顺序':'每方 600 金，每 30 秒按固定顺序循环补兵，最多 5 轮。盾法与法盾以不同顺序部署相同兵种。','速攻技能':'各 900 金，剑士、影鼬、法师、鼠、弓手。单波，冷却完成后每半秒尝试使用主动技。','接战技能':'各 900 金，盾、雪怪、法师、弓手、灵羊。单波，敌我前沿相距 350 以内才尝试使用主动技。','指挥官':'同一盾卫混编，起始 600 金，5 轮经济。双方均有指挥官被动和接战施法。定点技能瞄准最前友军。'};
+for(const n of [360,600,900]) descriptions[n+' 金']='每方 '+n+' 金，单兵种一次出兵，余款保留。';
+const table=document.querySelector('table'),info=document.querySelector('output'),nav=document.querySelector('nav');
+document.querySelector('#summary').textContent=data.total+' 局　·　起始种子 '+data.seed+'　·　每组 '+data.runs+' 个种子 × 双向换边';
+function add(parent,tag,text){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
+let health=false,current;
+const toggle=document.querySelector('#metric');
+toggle.onclick=()=>{health=!health;toggle.textContent=health?'切换到得分率':'切换到场均余血差';render(current)};
+function render(mode){
+ current=mode;
+ const {names,rows}=data.modes[mode];table.replaceChildren();info.textContent='';document.querySelector('#intro').textContent=descriptions[mode];
+ for(const b of nav.children)b.classList.toggle('active',b.textContent===mode);
+ const header=table.insertRow();for(const n of ['行 对 列',...names])add(header,'th',n);
+ rows.forEach((row,i)=>{const tr=table.insertRow();add(tr,'th',names[i]);row.forEach(([wins,losses,draws,net],j)=>{
+ const cell=tr.insertCell();if(i===j){cell.textContent='—';return}
+ const n=wins+losses+draws, score=(wins+.5*draws)/n;
+ const delta=Math.round(net/n),tint=health?Math.max(0,Math.min(1,.5+delta/900)):score;
+ const button=add(cell,'button',health?(delta>0?'+':'')+delta:Math.round(score*100)+'%');
+ button.style.background='color-mix(in srgb, '+(tint>=.5?'#087368':'#9e4336')+' '+(Math.abs(tint-.5)*200)+'%, #2a3a4b)';
+ button.title=names[i]+' 对 '+names[j]+'　'+wins+' 胜 '+draws+' 平 '+losses+' 负　·　场均余血差 '+(delta>0?'+':'')+delta;
+ button.onclick=()=>{table.querySelector('.picked')?.classList.remove('picked');button.classList.add('picked');info.textContent=button.title+'　·　胜率 '+(wins/n*100).toFixed(1)+'%'};
+ })});table.querySelector('button').click()
+}
+for(const mode of ['360 金','600 金','900 金','等人口','混编与顺序','速攻技能','接战技能','指挥官'])add(nav,'button',mode).onclick=()=>render(mode);
+render('600 金')
+</script></html>

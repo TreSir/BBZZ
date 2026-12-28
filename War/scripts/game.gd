@@ -29,7 +29,7 @@ var cam_prev=0.
 var cam_now=0.
 var cam_display=0.
 var save_error=false
-const KEYSET=[KEY_Q,KEY_W,KEY_E,KEY_R,KEY_T,KEY_Y,KEY_U,KEY_I,KEY_O,KEY_P]
+const KEYSET=[KEY_Q,KEY_W,KEY_E,KEY_R,KEY_T,KEY_Y,KEY_U,KEY_I]
 var b
 const PAN=Battle.WORLD-Battle.VIEW
 var field=Node2D.new()
@@ -39,6 +39,8 @@ var warband=preload("res://fx/skills/warband_field.gd").new()
 var auras=preload("res://scripts/legion_fx.gd").new()
 var spell_lights=preload("res://scripts/spell_lights.gd").new()
 var ui=UI.new()
+var touch=preload("res://scripts/touch_input.gd").new()
+var mobile=OS.has_feature("mobile")
 var transition=preload("res://scripts/scene_transition.gd").new()
 var sprites={}
 var effects=[]
@@ -69,6 +71,8 @@ var check=false:
 var countdown=3.
 var opening=0.
 var held=""
+var aiming=false
+var placing=false
 var pool={}
 var warm=0
 var scroll=0.
@@ -79,6 +83,9 @@ var alert_time=0.
 var toast_limit=0.
 
 func _ready():
+	if Battle.UNITS.is_empty():
+		get_tree().quit(1)
+		return
 	perf_mode="--benchmark" in OS.get_cmdline_user_args()
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	battlefield.name="Battlefield"
@@ -113,6 +120,8 @@ func _ready():
 	load_audio()
 
 func menu(next):
+	cancel_aim()
+	touch.cancel(self)
 	if settings_open:toggle_settings()
 	if pause:set_battle_paused(false)
 	release_order()
@@ -134,6 +143,7 @@ func menu(next):
 	select_music()
 	ui.presets_open=false
 	ui.library.cancel()
+	ui.camp.cancel()
 	ui.lineup_drag.cancel()
 	if next=="prepare":
 		ui.lineup_drag.reset_scroll()
@@ -142,7 +152,7 @@ func menu(next):
 		ui.library.filter_by(0)
 		ui.library.back.queue_redraw()
 	if not perf_mode:
-		Engine.max_fps=240 if screen=="battle" else 60
+		Engine.max_fps=240 if screen=="battle" and not mobile else 60
 	pending_unit=-1
 	pending_save=-1
 	ttl=0.
@@ -313,9 +323,11 @@ func save_audio():
 	if cfg.save(audio_path)!=OK:push_warning("声音设置保存失败")
 
 func toggle_settings():
+	touch.cancel(self)
 	ui.legion.opened=false
 	if drag in SLIDERS:save_audio()
 	ui.library.cancel()
+	ui.camp.cancel()
 	ui.lineup_drag.cancel()
 	ui.presets_open=false
 	settings_open=not settings_open
@@ -407,11 +419,12 @@ func reset(audible:=true):
 	clear_spells()
 	fallen.clear()
 	b=Battle.new()
-	b.configure(tower.level,tower.roster,tower.equipped())
+	b.configure(tower.level,tower.roster,tower.equipped(),[],[tower.equipped()])
 	ui.orders.clear(b)
 	ui.legion.reset_motion()
 	b.rng.randomize()
 	b.event.connect(on_event)
+	b.combat_event.connect(on_combat_event)
 	result=false
 	pause=false
 	seconds=0.
@@ -453,6 +466,7 @@ func spawn(s):
 		o=Actor.new()
 		field.add_child(o)
 		o.setup(s)
+	o.scale=Vector2.ONE*s.rank_scale
 	sprites[s.id]=o
 	all_actors.append(o)
 
@@ -477,19 +491,36 @@ func release_order():
 	ui.queue_redraw()
 
 func _notification(what):
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
+		if transition.active:return
+		touch.cancel(self)
+		if screen=="title" and not settings_open:
+			get_tree().quit()
+			return
+		var back=InputEventKey.new()
+		back.keycode=KEY_ESCAPE
+		back.pressed=true
+		_dispatch_input(back)
+		return
 	if drag in SLIDERS and what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
 		save_audio()
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and tower and not tower.roster.is_empty():tower.save()
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
+		cancel_aim()
+		touch.cancel(self)
 		drag=""
 		if ui:
 			ui.library.cancel()
+			ui.camp.cancel()
 			ui.lineup_drag.cancel()
 		release_order()
+		if mobile and screen=="battle" and not result:
+			if settings_open:was_paused=true
+			elif not pause:set_battle_paused(true)
 
 func choose(i,source):
-	if pause or result or not b.wave or i>=tower.roster.size():return
-	i=tower.roster[i]
+	if pause or result or not b.wave or i<0 or i>=b.allowed.size():return
+	i=b.allowed[i]
 	ui.suppress_hover()
 	held=source
 	sound("click")
@@ -499,6 +530,8 @@ func choose(i,source):
 	ui.queue_redraw()
 
 func set_battle_paused(frozen:bool):
+	cancel_aim()
+	touch.cancel(self)
 	release_order()
 	pause=frozen
 	drag=""
@@ -545,14 +578,53 @@ func handle(cmd):
 			set_scroll(front())
 			sound("click")
 		"act":
-			var activated=b.activate_legion_skill()
-			ui.legion.press(activated)
-			if activated:
-				sound(Battle.LEGION_SKILLS[b.legion_skill].sound)
-				note(Battle.LEGION_SKILLS[b.legion_skill].name+"  ·  已发动")
-			else:
-				sound("click")
-				note("冷却还需 %d 秒"%ceili(b.shout[0]) if b.shout[0]>.00001 else ("没有需要治疗的友军" if b.legion_skill=="renew" else "等待友军出场"))
+			if Battle.LEGION_SKILLS[b.legion_skill].has("radius") and b.shout[0]<=.00001:
+				if aiming:cancel_aim()
+				else:
+					touch.cancel_camera(self)
+					aiming=true
+					ttl=0.
+				ui.queue_redraw()
+			else:cast_skill()
+
+func cancel_aim():
+	aiming=false
+	placing=false
+
+func aim_point(pos:Vector2)->Vector2:
+	return Vector2(clampf(pos.x+cam_display,0.,Battle.WORLD),clampf(pos.y,Battle.TOP,Battle.BOTTOM))
+
+func cast_skill(point:=Vector2.INF):
+	var activated=b.activate_legion_skill(point)
+	ui.legion.press(activated)
+	if activated:
+		cancel_aim()
+		sound(Battle.LEGION_SKILLS[b.legion_skill].sound)
+		note(Battle.LEGION_SKILLS[b.legion_skill].name+"  ·  已发动")
+	else:
+		sound("click")
+		if aiming:note("范围内没有友军，请重新选点")
+		elif b.shout[0]>.00001:note("冷却还需 %d 秒"%ceili(b.shout[0]))
+		else:note("没有需要治疗的友军" if b.legion_skill=="renew" else "等待友军出场")
+
+func aim_input(e):
+	if e is InputEventKey and e.keycode==KEY_ESCAPE and e.pressed:
+		cancel_aim()
+		return true
+	if not e is InputEventMouseButton:return false
+	if e.button_index==MOUSE_BUTTON_RIGHT:
+		cancel_aim()
+		return true
+	if e.button_index!=MOUSE_BUTTON_LEFT:return false
+	var field_hit=Rect2(0,105,1600,UI.BOTTOM-105).has_point(e.position) and ui.at(e.position)==null
+	if e.pressed and field_hit:
+		placing=true
+		return true
+	if not e.pressed and placing:
+		placing=false
+		if field_hit:cast_skill(aim_point(e.position))
+		return true
+	return false
 
 func set_scroll(x):
 	scroll=clampf(x,0.,PAN)
@@ -595,6 +667,9 @@ func pan_map(x):
 	set_scroll((x-UI.MAP.position.x)/UI.MAP.size.x*Battle.WORLD-Battle.VIEW*.5)
 
 func _input(e):
+	if e is InputEventScreenTouch or e is InputEventScreenDrag:
+		touch.consume(self,e)
+		return
 	_dispatch_input(e)
 
 func _dispatch_input(e):
@@ -610,6 +685,7 @@ func _dispatch_input(e):
 		settings_input(e)
 		return
 	if screen=="battle" and ui.test_bar.consume(self,e):return
+	if aiming and aim_input(e):return
 	if screen=="world" and ui.world.consume(ui,e):return
 	if screen=="stages" and ui.expedition.consume(ui,e):return
 	if screen=="prepare":
@@ -623,6 +699,7 @@ func _dispatch_input(e):
 				ui.presets_open=false
 			return
 		if not ui.library.tracking and ui.lineup_drag.source<0 and not ui.lineup_drag.sliding and ui.legion.consume(self,e):return
+		if not ui.library.tracking and ui.lineup_drag.source<0 and not ui.lineup_drag.sliding and ui.camp.consume(ui,e):return
 		if ui.library.consume(e):return
 		if ui.lineup_drag.consume(e):return
 	if screen!="battle":
@@ -661,7 +738,7 @@ func _dispatch_input(e):
 				drag="map"
 				pan_map(e.position.x)
 			elif e.position.y<UI.BOTTOM:drag="field"
-	if e is InputEventMouseMotion and held=="mouse" and not is_same(ui.at(e.position),tower.roster.find(b.selected[0])):
+	if e is InputEventMouseMotion and held=="mouse" and not is_same(ui.at(e.position),b.allowed.find(b.selected[0])):
 		release_order()
 	if e is InputEventMouseMotion and not drag.is_empty() and not pause and not result:
 		if drag=="map":pan_map(e.position.x)
@@ -686,6 +763,16 @@ func _dispatch_input(e):
 			KEY_F:handle("front")
 			KEY_TAB:handle("speed")
 			KEY_M:handle("mute")
+
+func on_combat_event(kind,_source,_target,value):
+	match kind:
+		"pickup":note("截获军资  +%d 金  ·  本局已获 %d 金"%[value,b.loot_gold])
+		"phase":note("象王狂暴！震击范围扩大，间隔缩短")
+		"commander_down":note("象王倒下！敌方水晶解除护封，耐久 -%d"%value if value>0 else "神射手已被击败，箭雨停止")
+		"impact":
+			if absf(_target.x-cam_display-800.)<1000.:
+				sound("stomp" if b.encounter.boss else "arrow")
+				if shake and b.encounter.boss:stomp_time=seconds
 
 func on_event(kind,s,other,value):
 	sfx.battle_event(kind,s,other,cam_display)
@@ -722,7 +809,7 @@ func on_event(kind,s,other,value):
 			elif s.type==1:melee_hit("saber",other,s.dir,.29,value)
 			else:melee_hit("strike",other,s.dir,.26,value)
 			# Only ranged soldier hits receive the goat's passive damage reduction.
-			if other.type==0 and s.type in [2,6,8] and not other.dead:
+			if other.type==0 and s.type==6 and not other.dead:
 				melee_hit("parry",other,other.dir,.30,0)
 		"rend":melee_hit("rend",other,s.dir,.42,0)
 		"bolt":cast_spell(s,other,value)
@@ -892,6 +979,8 @@ func tick():
 	alert_time-=Battle.STEP
 	b.advance()
 	if b.won>=0:
+		cancel_aim()
+		touch.cancel(self)
 		release_order()
 		result=true
 		ui.test_bar.opened=false
@@ -918,7 +1007,7 @@ func tick():
 			fx_free.append(effects[i])
 			effects.remove_at(i)
 	cam_prev=scroll
-	if follow:
+	if follow and not aiming:
 		var dest=front()
 		scroll=move_toward(scroll,dest,minf(27.,absf(dest-scroll)*.115))
 	cam_now=scroll

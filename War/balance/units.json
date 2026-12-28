@@ -1,0 +1,227 @@
+{
+  "0": {
+    "name": "山羊盾卫",
+    "desc": "抵挡四成远程物理伤害，每三击眩晕敌人。",
+    "armor": "heavy",
+    "hp": 310,
+    "rate": 1.25,
+    "speed": 124,
+    "reach": 76,
+    "wind": 0.25,
+    "size": 82,
+    "siege": 14,
+    "attack": "normal",
+    "base": 26,
+    "role": "defense",
+    "tags": [
+      "front",
+      "control",
+      "resist"
+    ],
+    "hint": "抗突击，怕魔法"
+  },
+  "1": {
+    "name": "狐面剑士",
+    "desc": "移速快，突进首击增伤，擅长追击法师。",
+    "armor": "medium",
+    "hp": 112,
+    "rate": 0.94,
+    "speed": 169,
+    "reach": 64,
+    "wind": 0.24,
+    "size": 86,
+    "siege": 11,
+    "attack": "assault",
+    "base": 22,
+    "role": "breakthrough",
+    "tags": [
+      "flanker"
+    ],
+    "hint": "追法师，怕重盾"
+  },
+  "2": {
+    "name": "星羽法师",
+    "desc": "远程破重甲，每第三发星弹连锁两人。",
+    "armor": "light",
+    "hp": 103,
+    "rate": 1.42,
+    "speed": 116,
+    "reach": 336,
+    "wind": 0.3,
+    "size": 72,
+    "siege": 21,
+    "attack": "magic",
+    "base": 30,
+    "role": "suppression",
+    "tags": [
+      "back",
+      "caster",
+      "ranged_output",
+      "aoe"
+    ],
+    "hint": "破重甲，怕突袭"
+  },
+  "3": {
+    "name": "小雪怪",
+    "desc": "存活 12 秒并参与 2 次击杀，进化为狂暴雪怪。",
+    "armor": "heavy",
+    "hp": 384,
+    "rate": 1.55,
+    "speed": 130,
+    "reach": 98,
+    "wind": 0.42,
+    "size": 115,
+    "siege": 48,
+    "attack": "normal",
+    "base": 55,
+    "role": "defense",
+    "tags": [
+      "front",
+      "large",
+      "aoe",
+      "evolution"
+    ],
+    "hint": "扫鼠群，怕长枪"
+  },
+  "4": {
+    "name": "雪球鼠",
+    "desc": "附近每多一只友方雪球鼠，攻速提高 5%，最多提高 30%。",
+    "armor": "light",
+    "hp": 72,
+    "rate": 0.97,
+    "speed": 152,
+    "reach": 59,
+    "wind": 0.21,
+    "size": 56,
+    "siege": 7,
+    "attack": "normal",
+    "base": 14,
+    "role": "suppression",
+    "tags": [
+      "swarm"
+    ],
+    "hint": "围攻后排，怕群伤"
+  },
+  "5": {
+    "name": "冰角鹿枪兵",
+    "desc": "可隔着友军突刺，对雪怪和巨象额外造成 60% 伤害。",
+    "armor": "medium",
+    "hp": 116,
+    "rate": 1.24,
+    "speed": 122,
+    "reach": 155,
+    "wind": 0.27,
+    "size": 95,
+    "siege": 10,
+    "attack": "thrust",
+    "base": 21,
+    "role": "suppression",
+    "tags": [
+      "pike"
+    ],
+    "hint": "反大型，怕集火"
+  },
+  "6": {
+    "name": "雪兔弓手",
+    "desc": "远射压制轻甲，每第四次攻击敌兵时连续射出三箭。",
+    "armor": "light",
+    "hp": 98,
+    "rate": 1.02,
+    "speed": 122,
+    "reach": 389,
+    "wind": 0.23,
+    "size": 82,
+    "siege": 11,
+    "attack": "pierce",
+    "base": 20,
+    "role": "suppression",
+    "tags": [
+      "back",
+      "ranged_output",
+      "volley"
+    ],
+    "hint": "射轻甲，怕切入"
+  },
+  "7": {
+    "name": "暗影鼬",
+    "desc": "首次接战越过前排突袭附近的法师、弓手或灵羊，首击增伤。",
+    "armor": "light",
+    "hp": 152,
+    "rate": 0.86,
+    "speed": 175,
+    "reach": 72,
+    "wind": 0.19,
+    "size": 75,
+    "siege": 10,
+    "attack": "assault",
+    "base": 38,
+    "role": "breakthrough",
+    "tags": [
+      "flanker"
+    ],
+    "hint": "切后排，怕控制"
+  },
+  "8": {
+    "name": "铃兰灵羊",
+    "desc": "每 3 秒治疗附近最虚弱的友军及两名同伴，重复治疗效果递减。",
+    "armor": "light",
+    "hp": 143,
+    "rate": 1.5,
+    "speed": 114,
+    "reach": 240,
+    "wind": 0.29,
+    "size": 83,
+    "siege": 5,
+    "attack": "magic",
+    "base": 6,
+    "role": "utility",
+    "tags": [
+      "back",
+      "healer"
+    ],
+    "hint": "续航，怕突袭"
+  },
+  "9": {
+    "name": "冰川巨象",
+    "desc": "每第三击践踏并击退敌群。对水晶造成三倍攻城伤害。",
+    "armor": "heavy",
+    "hp": 936,
+    "rate": 1.84,
+    "speed": 85,
+    "reach": 126,
+    "wind": 0.51,
+    "size": 148,
+    "siege": 50,
+    "attack": "siege",
+    "base": 77,
+    "role": "breakthrough",
+    "tags": [
+      "large",
+      "front",
+      "aoe",
+      "control",
+      "siege"
+    ],
+    "hint": "破城，怕长枪"
+  },
+  "10": {
+    "name": "幽牙猎狼",
+    "desc": "优先扑咬生命≤40% 的近敌，增伤 60%，击杀回复 20% 最大生命。",
+    "armor": "medium",
+    "hp": 166,
+    "rate": 0.88,
+    "speed": 185,
+    "reach": 78,
+    "wind": 0.22,
+    "size": 85,
+    "siege": 10,
+    "attack": "assault",
+    "base": 31,
+    "role": "breakthrough",
+    "tags": [
+      "hunter",
+      "restore"
+    ],
+    "hint": "追残血，怕重盾"
+  }
+}
