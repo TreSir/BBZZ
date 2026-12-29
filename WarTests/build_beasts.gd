@@ -2,6 +2,8 @@ extends SceneTree
 # Regenerate the two native animation scenes from the corresponding 3x3 cutout sheets.
 # godot --headless --path War --script ../WarTests/build_beasts.gd
 const CLIPS=["idle","walk","attack","special","hurt","fall"]
+const CLOTH=preload("res://fx/cloth_wave.gdshader")
+const TEX_SIZE=Vector2(1254.0,1254.0)
 var model:Node2D
 var sk:Skeleton2D
 var tex:Texture2D
@@ -100,7 +102,7 @@ func part(key,crop,pivot:Vector2,zoom:Vector2,z:int,darken=1.,bend="",axis=Vecto
 	var c=PackedFloat32Array()
 	var mid=positions[bend]
 	if bend.ends_with("Paw") and avatars.has("Castle"):mid-=Vector2(0,65)
-	var n=16 if key in ["Cut","Trunk"] else 12
+	var n=22 if key in ["Scarf","Flag"] else (16 if key in ["Cut","Trunk"] else 12)
 	for j in n+1:
 		for i in n+1:
 			var uv=box.position+box.size*Vector2(i,j)/float(n)
@@ -124,6 +126,45 @@ func part(key,crop,pivot:Vector2,zoom:Vector2,z:int,darken=1.,bend="",axis=Vecto
 	layer.add_bone(sk.get_path_to(avatars[key]),a)
 	layer.add_bone(sk.get_path_to(avatars[bend]),b)
 	if key=="Trunk":layer.add_bone(sk.get_path_to(avatars["Tip"]),c)
+	if key=="Scarf" or key=="Flag":
+		var mat=ShaderMaterial.new()
+		mat.shader=CLOTH
+		if key=="Scarf":
+			mat.set_shader_parameter("uv_origin",Vector2(1193.,668.)/TEX_SIZE)
+			mat.set_shader_parameter("uv_span",Vector2(370.,240.)/TEX_SIZE)
+			mat.set_shader_parameter("pin_axis",Vector2(-0.96,-0.26))
+			mat.set_shader_parameter("pin_start",0.08)
+			mat.set_shader_parameter("pin_end",0.92)
+			mat.set_shader_parameter("fork_uv_y",602./TEX_SIZE.y)
+			mat.set_shader_parameter("fork_skew",0.18)
+			mat.set_shader_parameter("fork_spread",0.035)
+			mat.set_shader_parameter("fork_phase",1.30)
+			mat.set_shader_parameter("flow_amp",18.0)
+			mat.set_shader_parameter("flutter_amp",9.0)
+			mat.set_shader_parameter("wave_freq",5.6)
+			mat.set_shader_parameter("flow_dir",Vector2(-0.98,0.18))
+			mat.set_shader_parameter("sheen_strength",0.18)
+			mat.set_shader_parameter("shadow_strength",0.15)
+			mat.set_shader_parameter("sheen_color",Color(0.96,0.64,1.0,1.0))
+		else:
+			mat.set_shader_parameter("uv_origin",Vector2(1184.,608.)/TEX_SIZE)
+			mat.set_shader_parameter("uv_span",Vector2(342.,250.)/TEX_SIZE)
+			mat.set_shader_parameter("pin_axis",Vector2(-1.0,0.0))
+			mat.set_shader_parameter("pin_start",0.22)
+			mat.set_shader_parameter("pin_end",0.94)
+			mat.set_shader_parameter("pin_power",1.35)
+			mat.set_shader_parameter("fork_uv_y",610./TEX_SIZE.y)
+			mat.set_shader_parameter("fork_skew",0.08)
+			mat.set_shader_parameter("fork_spread",0.03)
+			mat.set_shader_parameter("fork_phase",1.15)
+			mat.set_shader_parameter("flow_amp",22.0)
+			mat.set_shader_parameter("flutter_amp",11.0)
+			mat.set_shader_parameter("wave_freq",6.2)
+			mat.set_shader_parameter("flow_dir",Vector2(-1.0,0.08))
+			mat.set_shader_parameter("sheen_strength",0.22)
+			mat.set_shader_parameter("shadow_strength",0.16)
+			mat.set_shader_parameter("sheen_color",Color(1.0,0.88,0.45,1.0))
+		layer.material=mat
 
 # The ankle counter-rotates while the shin changes length to plant the paw flat.
 func leg(key,x,y,foot:Vector2,box,pivot:Vector2,toe:Vector2,w,z,shade):
@@ -466,4 +507,25 @@ func motion(id,key,duration):
 		else:giant(key,t)
 		if id==9:pose["Spine"].origin.x-=11.
 		for n in tracks:sequence.track_insert_key(tracks[n],t*duration,pose[n])
+	var cloth_node="ScarfSkin" if id==7 else "FlagSkin"
+	var ct=sequence.add_track(Animation.TYPE_VALUE)
+	sequence.track_set_path(ct,NodePath(cloth_node+":material:shader_parameter/flow_phase"))
+	sequence.track_set_interpolation_type(ct,Animation.INTERPOLATION_LINEAR)
+	var amp_t=sequence.add_track(Animation.TYPE_VALUE)
+	sequence.track_set_path(amp_t,NodePath(cloth_node+":material:shader_parameter/flow_amp"))
+	sequence.track_set_interpolation_type(amp_t,Animation.INTERPOLATION_LINEAR)
+	var push_t=sequence.add_track(Animation.TYPE_VALUE)
+	sequence.track_set_path(push_t,NodePath(cloth_node+":material:shader_parameter/wind_push"))
+	sequence.track_set_interpolation_type(push_t,Animation.INTERPOLATION_LINEAR)
+	var mult=2.0 if key in ["idle","walk"] else 1.5
+	for frame in 33:
+		var u=frame/32.
+		var ti=u*duration
+		sequence.track_insert_key(ct,ti,TAU*mult*u)
+		var gust=sin(PI*u) if key in ["attack","special","siege"] else 0.0
+		var damp=(1.0-smoothstep(0.18,0.75,u)) if key=="fall" else 1.0
+		var base_amp=22.0 if id==9 else 17.0
+		var walk_amp=30.0 if id==9 else 25.0
+		sequence.track_insert_key(amp_t,ti,(base_amp if key=="idle" else (walk_amp if key=="walk" else base_amp+16.0*gust))*damp+3.0*(1.0-damp))
+		sequence.track_insert_key(push_t,ti,(12.0 if key=="idle" else (30.0 if key=="walk" else 14.0+24.0*gust))*damp)
 	return sequence

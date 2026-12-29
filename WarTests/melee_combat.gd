@@ -57,10 +57,20 @@ func run():
 		if i==3 and not extra:attacker.evo=1
 	b.gold=[0,0]
 	game.render_units(.01)
+	var ice_contact=null
+	var ice_lane=null
 	for frame in 74:
 		game._process(1./60.)
 		for e in game.effects:
 			frames[e[0]]=true
+			if e[0]=="frost":
+				if not e[2] is Vector3:
+					failures.append("missing ice contact")
+				elif ice_contact==null:
+					ice_contact=e[2]
+					ice_lane=e[1]
+					if ice_contact.z<=0. or ice_contact.y>=ice_lane.y:failures.append("ice anchor")
+				elif ice_contact!=e[2] or ice_lane!=e[1]:failures.append("moving ice origin")
 			if e[0] in ["rend","frost","fury","bash","bite","saber"] and e[6]!=(1 if not t else -1):
 				failures.append("direction "+e[0])
 		if frame==31:
@@ -77,7 +87,7 @@ func run():
 	for k in wanted:
 		if not frames.has(k):failures.append("missing "+k)
 	var at=Vector2(1500.,510.)
-	game.fx_push("frost",at,null,.61,0,1)
+	game.fx_push("frost",at,null,game.Melee.Yeti.Frost.DURATION,0,1)
 	if game.Melee.size_for("frost",at,game.effects,true)>=1.:failures.append("overlap")
 	if game.Melee.size_for("frost",at+Vector2(300,0),game.effects,true)!=1.:failures.append("separate")
 	game.reset(false)

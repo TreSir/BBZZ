@@ -2,6 +2,8 @@ extends SceneTree
 # Regenerate the red panda's mesh rig and idle illustration in Godot 4.8,
 # then run bake.gd -- 11. Pass an optional UI atlas path on the first run.
 const DIR="res://art/characters/11_赤焰炮狸/"
+const CLOTH=preload("res://fx/cloth_wave.gdshader")
+const TEX_SIZE=Vector2(1254.0,1254.0)
 var actor=Node2D.new()
 var skeleton=Skeleton2D.new()
 var texture=preload(DIR+"动画/部件.png")
@@ -99,8 +101,8 @@ func part(key,box,pivot,scale_factor,pos,z,links=[],parent="",mirror=false):
 	var faces=[]
 	var masks=[]
 	for n in names:masks.append(PackedFloat32Array())
-	var cols=ceili((box[2]-box[0])/21.) if links else 1
-	var rows=ceili((box[3]-box[1])/21.) if links else 1
+	var cols=ceili((box[2]-box[0])/11.) if key=="Scarf" else (ceili((box[2]-box[0])/21.) if links else 1)
+	var rows=ceili((box[3]-box[1])/11.) if key=="Scarf" else (ceili((box[3]-box[1])/21.) if links else 1)
 	for j in rows+1:
 		for i in cols+1:
 			var u=float(i)/cols
@@ -123,6 +125,26 @@ func part(key,box,pivot,scale_factor,pos,z,links=[],parent="",mirror=false):
 	mesh.polygons=faces
 	for i in names.size():mesh.add_bone(skeleton.get_path_to(bones[names[i]]),masks[i])
 	if key in ["Rear","FarArm","FarEar"]:mesh.self_modulate=Color(.84,.82,.91)
+	if key=="Scarf":
+		var mat=ShaderMaterial.new()
+		mat.shader=CLOTH
+		mat.set_shader_parameter("uv_origin",Vector2(1202.,986.)/TEX_SIZE)
+		mat.set_shader_parameter("uv_span",Vector2(410.,230.)/TEX_SIZE)
+		mat.set_shader_parameter("pin_axis",Vector2(-0.95,0.30))
+		mat.set_shader_parameter("pin_start",0.08)
+		mat.set_shader_parameter("pin_end",0.92)
+		mat.set_shader_parameter("fork_uv_y",1040./TEX_SIZE.y)
+		mat.set_shader_parameter("fork_skew",0.14)
+		mat.set_shader_parameter("fork_spread",0.035)
+		mat.set_shader_parameter("fork_phase",1.22)
+		mat.set_shader_parameter("flow_amp",18.0)
+		mat.set_shader_parameter("flutter_amp",9.0)
+		mat.set_shader_parameter("wave_freq",5.6)
+		mat.set_shader_parameter("flow_dir",Vector2(-0.96,0.26))
+		mat.set_shader_parameter("sheen_strength",0.19)
+		mat.set_shader_parameter("shadow_strength",0.15)
+		mat.set_shader_parameter("sheen_color",Color(1.0,0.84,0.44,1.0))
+		mesh.material=mat
 
 
 func bend(k,offset,deg):
@@ -230,4 +252,22 @@ func animate(clip):
 			anim.track_set_path(track,NodePath("Skeleton2D/"+str(skeleton.get_path_to(bones[k]))+":"+prop))
 			anim.track_set_interpolation_type(track,Animation.INTERPOLATION_CUBIC_ANGLE if prop=="rotation" else Animation.INTERPOLATION_CUBIC)
 			for j in (1 if values.count(values[0])==values.size() else values.size()):anim.track_insert_key(track,anim.length*j/count,values[j])
+	var ct=anim.add_track(Animation.TYPE_VALUE)
+	anim.track_set_path(ct,NodePath("ScarfArt:material:shader_parameter/flow_phase"))
+	anim.track_set_interpolation_type(ct,Animation.INTERPOLATION_LINEAR)
+	var at=anim.add_track(Animation.TYPE_VALUE)
+	anim.track_set_path(at,NodePath("ScarfArt:material:shader_parameter/flow_amp"))
+	anim.track_set_interpolation_type(at,Animation.INTERPOLATION_LINEAR)
+	var pt=anim.add_track(Animation.TYPE_VALUE)
+	anim.track_set_path(pt,NodePath("ScarfArt:material:shader_parameter/wind_push"))
+	anim.track_set_interpolation_type(pt,Animation.INTERPOLATION_LINEAR)
+	var mult=2.0 if clip in ["idle","walk"] else 1.5
+	for j in count+(0 if looping else 1):
+		var u=float(j)/count
+		var ti=anim.length*u
+		anim.track_insert_key(ct,ti,TAU*mult*u)
+		var gust=sin(PI*u) if clip in ["attack","special"] else 0.0
+		var damp=(1.0-smoothstep(0.18,0.75,u)) if clip=="fall" else 1.0
+		anim.track_insert_key(at,ti,(18. if clip=="idle" else (26. if clip=="walk" else 18.+18.*gust))*damp+2.5*(1.-damp))
+		anim.track_insert_key(pt,ti,(10. if clip=="idle" else (28. if clip=="walk" else 12.+24.*gust))*damp)
 	library.add_animation(clip,anim)

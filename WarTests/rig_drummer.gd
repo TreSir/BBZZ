@@ -69,6 +69,7 @@ func build():
 	part("Body",[434,27,820,421],[630,239],.648,waist,5,[["Hem",636,291,Vector2.DOWN,62.]])
 	part("Head",[15,47,420,408],[230,349],.965,neck,8,[["Chin",236,304,Vector2.DOWN,42.]])
 	part("Ribbon",[818,504,1250,764],[1193,570],.50,[-195,-475],0,[["Silk",1082,580,Vector2.LEFT,57.],["Tip",950,602,Vector2.LEFT,76.]],"Head")
+	actor.get_node("RibbonArt").material=make_cloth_mat(Vector2(1193.,570.)/TEX_SIZE_1254,Vector2(380.,210.)/TEX_SIZE_1254,Vector2(-0.98,0.16),0.08,0.92,1.25,-1.,628./TEX_SIZE_1254.y,0.12,0.035,1.30,19.,9.0,5.8,Vector2(-0.98,0.18),0.20,0.15,Color(1.0,0.88,0.48,1.0))
 	part("FarArm",[423,424,810,828],[495,706],.61,[56,-267],4,[["FarElbow",574,701,Vector2.RIGHT,26.],["FarHand",660,661,Vector2(.76,-.65),41.]])
 	part("Arm",[30,425,408,828],[98,707],.67,[-98,-258],11,[["Elbow",174,706,Vector2.RIGHT,28.],["Hand",251,659,Vector2(.81,-.59),41.]])
 	part("Drum",[838,16,1246,416],[1044,219],.62,[161,-191],9,[["Tassel",1166,260,Vector2(-.15,.98),58.]])
@@ -163,4 +164,22 @@ func animate(clip):
 			anim.track_set_path(track,NodePath("Skeleton2D/"+str(skeleton.get_path_to(bones[k]))+":"+prop))
 			anim.track_set_interpolation_type(track,Animation.INTERPOLATION_CUBIC_ANGLE if prop=="rotation" else Animation.INTERPOLATION_CUBIC)
 			for j in (1 if values.count(values[0])==values.size() else values.size()):anim.track_insert_key(track,anim.length*j/count,values[j])
+	var ct=anim.add_track(Animation.TYPE_VALUE)
+	anim.track_set_path(ct,NodePath("RibbonArt:material:shader_parameter/flow_phase"))
+	anim.track_set_interpolation_type(ct,Animation.INTERPOLATION_LINEAR)
+	var at=anim.add_track(Animation.TYPE_VALUE)
+	anim.track_set_path(at,NodePath("RibbonArt:material:shader_parameter/flow_amp"))
+	anim.track_set_interpolation_type(at,Animation.INTERPOLATION_LINEAR)
+	var pt=anim.add_track(Animation.TYPE_VALUE)
+	anim.track_set_path(pt,NodePath("RibbonArt:material:shader_parameter/wind_push"))
+	anim.track_set_interpolation_type(pt,Animation.INTERPOLATION_LINEAR)
+	var mult=2.0 if clip in ["idle","walk"] else 1.5
+	for j in count+(0 if looping else 1):
+		var u=float(j)/count
+		var ti=anim.length*u
+		anim.track_insert_key(ct,ti,TAU*mult*u)
+		var gust=sin(PI*u) if clip in ["attack","special"] else 0.0
+		var damp=(1.0-smoothstep(0.18,0.75,u)) if clip=="fall" else 1.0
+		anim.track_insert_key(at,ti,(19. if clip=="idle" else (27. if clip=="walk" else 19.+18.*gust))*damp+2.5*(1.-damp))
+		anim.track_insert_key(pt,ti,(10. if clip=="idle" else (28. if clip=="walk" else 12.+24.*gust))*damp)
 	library.add_animation(clip,anim)

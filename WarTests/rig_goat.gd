@@ -4,6 +4,8 @@ extends SceneTree
 const DIR="res://art/characters/00_山羊盾卫/动画/"
 const ATLAS=preload(DIR+"部件.png")
 const Poses=preload("res://scripts/poses.gd")
+const CLOTH=preload("res://fx/cloth_wave.gdshader")
+const TEX_SIZE=Vector2(1536.0,1024.0)
 # UV rectangle, joint in atlas coordinates, source scale, bind position in stage space.
 const PIECES={
 	"Lead":[Rect2(1244,616,264,369),Vector2(1409,691),1.05,Vector2(78,-324)],
@@ -98,8 +100,29 @@ func skin(k):
 	mesh.texture=ATLAS
 	if k=="Lead":mesh.self_modulate=Color(.77,.75,.85)
 	var box=PIECES[k][0]
-	var grid=Vector2i((box.size/19.).ceil()) if SUB.has(k) else Vector2i(20,18)
+	var grid=Vector2i((box.size/12.).ceil()) if k=="Mantle" else (Vector2i((box.size/19.).ceil()) if SUB.has(k) else Vector2i(20,18))
 	if k=="Wall":grid=Vector2i.ONE
+	if k=="Mantle":
+		var mat=ShaderMaterial.new()
+		mat.shader=CLOTH
+		mat.set_shader_parameter("uv_origin",Vector2(348.,850.)/TEX_SIZE)
+		mat.set_shader_parameter("uv_span",Vector2(345.,245.)/TEX_SIZE)
+		mat.set_shader_parameter("pin_axis",Vector2(-0.98,-0.20))
+		mat.set_shader_parameter("pin_start",0.08)
+		mat.set_shader_parameter("pin_end",0.92)
+		mat.set_shader_parameter("pin_power",1.28)
+		mat.set_shader_parameter("fork_uv_y",808./TEX_SIZE.y)
+		mat.set_shader_parameter("fork_skew",0.15)
+		mat.set_shader_parameter("fork_spread",0.04)
+		mat.set_shader_parameter("fork_phase",1.25)
+		mat.set_shader_parameter("flow_amp",18.0)
+		mat.set_shader_parameter("flutter_amp",8.5)
+		mat.set_shader_parameter("wave_freq",5.2)
+		mat.set_shader_parameter("flow_dir",Vector2(-0.98,0.18))
+		mat.set_shader_parameter("sheen_strength",0.18)
+		mat.set_shader_parameter("shadow_strength",0.15)
+		mat.set_shader_parameter("sheen_color",Color(1.0,0.88,0.52,1.0))
+		mesh.material=mat
 	var uv=PackedVector2Array()
 	var points=PackedVector2Array()
 	var faces=[]
@@ -280,4 +303,22 @@ func clip_keys(clip):
 			anim.track_set_path(track,NodePath("Skeleton2D/"+k+":"+prop))
 			anim.track_set_interpolation_type(track,Animation.INTERPOLATION_CUBIC_ANGLE if prop=="rotation" else Animation.INTERPOLATION_CUBIC)
 			for j in (1 if values.count(values[0])==values.size() else values.size()):anim.track_insert_key(track,anim.length*j/count,values[j])
+	var phase_mult=2.0 if clip in ["idle","walk"] else 1.4
+	var ct=anim.add_track(Animation.TYPE_VALUE)
+	anim.track_set_path(ct,NodePath("MantleArt:material:shader_parameter/flow_phase"))
+	anim.track_set_interpolation_type(ct,Animation.INTERPOLATION_LINEAR)
+	var amp_t=anim.add_track(Animation.TYPE_VALUE)
+	anim.track_set_path(amp_t,NodePath("MantleArt:material:shader_parameter/flow_amp"))
+	anim.track_set_interpolation_type(amp_t,Animation.INTERPOLATION_LINEAR)
+	var push_t=anim.add_track(Animation.TYPE_VALUE)
+	anim.track_set_path(push_t,NodePath("MantleArt:material:shader_parameter/wind_push"))
+	anim.track_set_interpolation_type(push_t,Animation.INTERPOLATION_LINEAR)
+	for j in count+(0 if looping else 1):
+		var u=float(j)/count
+		var ti=anim.length*u
+		anim.track_insert_key(ct,ti,TAU*phase_mult*u)
+		var gust=sin(PI*u) if clip in ["attack","bash"] else 0.0
+		var damp=(1.0-smoothstep(0.18,0.75,u)) if clip=="fall" else 1.0
+		anim.track_insert_key(amp_t,ti,(16.0 if clip=="idle" else (24.0 if clip=="walk" else 18.0+16.0*gust))*damp+2.5*(1.0-damp))
+		anim.track_insert_key(push_t,ti,(8.0 if clip=="idle" else (28.0 if clip=="walk" else 12.0+22.0*gust))*damp)
 	library.add_animation(clip,anim)

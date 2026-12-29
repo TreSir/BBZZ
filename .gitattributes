@@ -5,3 +5,6 @@
 *.wav binary
 *.flac binary
 *.mp3 binary
+*.jpg binary
+*.webp binary
+*.mp4 binary

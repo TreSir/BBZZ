@@ -164,14 +164,19 @@ func paint(c,under:bool):
 	var u=elapsed-HIT
 	var h=Rules.UNITS[SHOTS[mode][3]].size
 	if under:
+		fx.feathers.clear_back()
+		fx.vfx.clear_back()
 		for actor in actors.get_children():
 			var radius=actor.scale.y*210.
 			c.draw_set_transform(actor.position,0.,Vector2(1.,.23))
 			c.draw_circle(Vector2.ZERO,radius,Color("21163752"),true,-1.,true)
 			c.draw_circle(Vector2.ZERO,radius*.63,Color("20163650"),true,-1.,true)
 			c.draw_set_transform(Vector2.ZERO)
+		if unit==6:
+			fx.WindFeather.draw_bow(fx,c,hero.position,1,1.+u/Rules.UNITS[unit].wind,true,true)
 	else:
-		fx.feathers.clear()
+		fx.feathers.clear_front()
+		fx.vfx.clear_front()
 		fx.windup(c,unit,hero.position,1,1.+u/Rules.UNITS[unit].wind,true)
 	match unit:
 		4:fx.paint_skill(c,"club",origin,goal,u,.28,1,2,h,under)

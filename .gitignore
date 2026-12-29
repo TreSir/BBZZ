@@ -52,3 +52,12 @@ __pycache__/
 /.workbuddy/
 /音效试听-UI.html
 /版本备份/
+
+# Local capture and build outputs
+*.rgb
+/WarTests/*.mp4
+/WarTests/*.webm
+/WarTests/*.out
+/War/*.pck
+/War/*.apk
+/War/*.aab

@@ -11,7 +11,29 @@ func expect(ok,msg):
 		printerr("FAIL ",msg)
 		errors+=1
 
+func check_yeti_anchors():
+	const Yeti=preload("res://fx/skills/yeti/yeti_fx.gd")
+	var model=load("res://art/characters/03_小雪怪/动画/Yeti.tscn").instantiate()
+	root.add_child(model)
+	var player=model.get_node("AnimationPlayer")
+	var torso=model.get_node("Skeleton2D/root/belly/Art")
+	var fist=model.get_node("Skeleton2D/root/belly/fist/nearElbow/nearHand/Art")
+	player.play("attack")
+	player.pause()
+	var pixels=Poses.YETI_SCALE*Rules.UNITS[3].size/137.7
+	var count=Poses.HURT-Poses.ATTACK
+	expect(Yeti.TORSO_X.size()==count and Yeti.FIST.size()==11,"yeti anchor count")
+	for frame in mini(count,Yeti.TORSO_X.size()):
+		player.seek(player.current_animation_length*frame/count,true)
+		var chest=model.to_local(torso.to_global(torso.get_rect().get_center()))*pixels
+		expect(absf(chest.x-Yeti.TORSO_X[frame])<1.,"yeti fire anchor %d"%frame)
+		if frame<Yeti.FIST.size():
+			var hand=model.to_local(fist.to_global(fist.get_rect().get_center()))*pixels
+			expect(hand.distance_to(Yeti.FIST[frame])<1.,"yeti punch anchor %d"%frame)
+	model.queue_free()
+
 func test():
+	check_yeti_anchors()
 	game=load("res://Battle.tscn").instantiate()
 	root.add_child(game)
 	game.check=true

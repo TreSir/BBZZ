@@ -116,30 +116,28 @@ func paint(c,over):
 			dust(c,END+Vector2(52,0),flight-.15,-1.,.62)
 			streams(c,flight,START,END)
 		var power=smoothstep(.34,.79,clock)*(1.-smoothstep(.0,.33,flight))
-		halo(c,hero.position-Vector2(0,87),Vector2(197,147),Color(BLOOD,power*.44))
+		if power>0.01:
+			var qi=vfx.item_for(c,false,"quake",1,0.0,-2)
+			vfx.quad(qi,hero.position,165.,48.,BLOOD,clampf((clock-.34)/.5,0.,1.),0.0)
 		if dt>=0. and dt<.48:
-			halo(c,IMPACT+Vector2(0,96),Vector2(360,39),Color(FIRE,.78*(1.-dt/.48)))
+			var gi=vfx.item_for(c,false,"quake",5,0.0,-2)
+			vfx.quad(gi,IMPACT+Vector2(0,96),280.,48.,FIRE,dt/.48,0.0,-1.0)
+		if dt>-.055 and dt<.59:cut(c,dt,false)
 		return
 	var charge=smoothstep(.38,.79,clock)*(1.-smoothstep(GO,GO+.06,clock))
 	if charge>0.:
 		var edge=grip.lerp(tip,smoothstep(.45,.84,clock))
-		halo(c,edge,Vector2.ONE*70,Color(FIRE,charge*.83))
-		star(c,edge,24.*charge,CORE,clock*3.5,.105)
-		trail(c,edge,edge-Vector2(135,0),2.*charge,Color(FIRE,charge))
-		for i in 13:
-			var f=fposmod(clock*2.+noise(i),1.)
-			var p=edge+Vector2.from_angle(i*2.4)*(1.-f)*93.
-			trail(c,p,p+(p-edge)*.41,2.,Color(GOLD,sin(PI*f)*charge))
+		var oi=vfx.item_for(c,true,"lance",3,1.0,2)
+		vfx.quad(oi,edge,68.*charge,68.*charge,FIRE,clampf((clock-.38)/.48,0.,1.),clock*3.5)
+		var bi=vfx.item_for(c,true,"beam",3,1.0,1)
+		vfx.beam(bi,edge-Vector2(135,0),edge,6.*charge,FIRE,clampf((clock-.38)/.48,0.,1.))
 	if flight>=0. and clock<TURN+.05:
-		var alpha=1.-smoothstep(TURN-.01,TURN+.05,clock)
+		var bi=vfx.item_for(c,true,"beam",3,1.0,1)
 		var p=hero.position-Vector2(-68,128)
-		trail(c,p,p-Vector2(333,7),5.,Color(FIRE,alpha))
-		trail(c,p,p-Vector2(170,3),1.9,Color(CORE,alpha))
+		vfx.beam(bi,p-Vector2(333,7),p,14.,FIRE,clampf(flight/.20,0.,1.))
 	if clock>=TURN-.03 and dt<.39:
-		var shine=smoothstep(TURN-.03,TURN+.047,clock)*(1.-smoothstep(.05,.39,dt))
-		halo(c,grip,Vector2.ONE*76,Color(FIRE,.78*shine))
-		halo(c,tip,Vector2.ONE*69,Color(FIRE,.85*shine))
-		c.draw_line(grip,tip,Color(FIRE,shine*.86),8.,true)
-		c.draw_line(grip,tip,Color(CORE,shine),2.7,true)
-		star(c,grip,32.*shine,CORE,.38+dt*5.,.12)
-	if dt>-.055 and dt<.59:cut(c,dt)
+		var u_s=clampf((clock-TURN+.03)/(.42),0.,1.)
+		var bi=vfx.item_for(c,true,"beam",2,1.0,1)
+		vfx.beam(bi,grip,tip,11.,FIRE,u_s)
+		vfx.spark(c,true,grip,52.,GOLD,u_s,.38+dt*5.)
+	if dt>-.055 and dt<.59:cut(c,dt,true)

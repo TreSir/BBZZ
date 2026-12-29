@@ -803,7 +803,7 @@ func on_event(kind,s,other,value):
 			elif s.type==2:land_spell(s,other)
 			elif s.type>=4 and s.type<=9:warband.hit(s,other,value)
 			elif s.type==3:
-				melee_hit("fury" if s.evo else "frost",other,s.dir,.68 if s.evo else .61,value,true)
+				Melee.Yeti.strike(self,s,Vector2(other.x,other.y),value)
 			elif s.type==0 and s.shield_bash:melee_hit("bash",other,s.dir,.43,value)
 			elif s.type==10:melee_hit("bite",other,s.dir,.24,value)
 			elif s.type==1:melee_hit("saber",other,s.dir,.29,value)
@@ -877,7 +877,7 @@ func crystal_contact(s:Battle.Soldier,power:int):
 		warband.crystal_hit(s,point,power)
 	elif s.type==3:
 		# The snow beast's strike contains a floor pass below its fist.
-		melee_at("fury" if s.evo else "frost",point+Vector2(0,36),s.dir,.68 if s.evo else .61,power)
+		Melee.Yeti.strike(self,s,point+Vector2(0,36),power)
 	elif s.type==1:melee_at("saber",point,s.dir,.29,power)
 	elif s.type==10:melee_at("bite",point,s.dir,.24,power)
 	else:melee_at("strike",point,s.dir,.26,power)
@@ -922,11 +922,11 @@ func melee_hit(kind:String,victim:Battle.Soldier,dir:int,dur:float,power,ground:
 		if kind=="parry":point.x+=12.*dir
 	melee_at(kind,point,dir,dur,power)
 
-func melee_at(kind:String,point:Vector2,dir:int,dur:float,power):
+func melee_at(kind:String,point:Vector2,dir:int,dur:float,power,contact=null):
 	if effects.size()>=120 or absf(point.x-scroll-800.)>1250.:return
 	var size=Melee.size_for(kind,point,effects,all_actors.size()>90)
 	# b.advance emits the contact before this tick ages the pool.
-	fx_push(kind,point,null,dur,power,dir,size,Battle.STEP)
+	fx_push(kind,point,contact,dur,power,dir,size,Battle.STEP)
 
 func add_fx(kind,s,t,dur,v=0):
 	if effects.size()>=120 or absf(s.x-scroll-800.)>1250.:return
@@ -946,7 +946,7 @@ func fx_push(kind,p,target,duration,value,dir,size:=1.,delay:=0.):
 
 func paint_ground():
 	warband.paint_pass(ground_fx,true,self)
-	Melee.ground(ground_fx,effects,accumulator,cam_display)
+	Melee.ground(self,ground_fx,effects,accumulator,cam_display)
 
 func paint_fx():
 	spell_lights.begin()
@@ -976,29 +976,31 @@ func paint_fx():
 				spell_lights.cast(tip,Crystal.BLUE if v else Crystal.RED,.65)
 			"heal":
 				p.y-=55+45*u
-				fx.draw_line(p-Vector2(11,0),p+Vector2(11,0),Color("29e183",a),6)
-				fx.draw_line(p-Vector2(0,11),p+Vector2(0,11),Color("29e183",a),6)
+				warband.vfx.spark(fx,true,p,18.,Color("29e183"),u,0.0)
 			"bolt","chain":
 				var q=Vector2(end.x,end.y-51)
 				var from=p+Vector2(0,-51) if k=="chain" else p+Vector2(d*Actor.OWL.GEM.x,Actor.OWL.GEM.y)*(Battle.UNITS[2].size/Actor.OWL.HEIGHT)
+				var bi=warband.vfx.item_for(fx,true,"beam",0,1.0,1)
 				if k=="chain":
 					spell_lights.cast(q,Color("c478ff"),a*.54)
-					fx.draw_line(from,q,Color("cd8bff",a),5,true)
+					warband.vfx.beam(bi,from,q,14.,Color("9d56ff"),u)
 				else:
-					var tip=from.lerp(q,u)-Vector2(0,75*sin(PI*u))
+					var spine=PackedVector2Array()
+					for j in 8:
+						var f=maxf(0.,u-(7-j)*.035)
+						spine.append(from.lerp(q,f)-Vector2(0.,75.*sin(PI*f)))
+					var tip=spine[-1]
 					spell_lights.cast(tip,Color("d058ff"),.66)
-					var tail=Vector2(from.x-q.x,from.y-q.y+75.*PI*cos(u*PI)).normalized()
-					fx.draw_line(tip,tip+tail*36.,Color("8855e7"),6,true)
-					fx.draw_line(tip,tip+tail*25.,Color("e694ff"),2,true)
-					fx.draw_circle(tip,14,Color(.54,.2,1.,.4))
-					Actor.OWL.spark(fx,tip,17.,Actor.OWL.PINK)
-					Actor.OWL.spark(fx,tip,12.,Color.WHITE)
-					Actor.OWL.spark(fx,tip+tail*26.,5.,Actor.OWL.STAR)
+					var ti=warband.vfx.item_for(fx,true,"beam",2,1.0,0)
+					warband.vfx.ribbon(ti,spine,9.,Color("a25eff"),u,0.7)
+					var oi=warband.vfx.item_for(fx,true,"lance",2,1.0,2)
+					warband.vfx.quad(oi,tip,18.,18.,Actor.OWL.PINK,u,u*6.)
 			"frost","fury","bash","parry","rend","bite","saber","strike","guard","snow","soil","drain":
 				Melee.front(self,k,p,u,d,v,end,e[7])
 			"evolve":spell_lights.cast(p-Vector2(0,52),col,a*.68)
 			"boost":
-				fx.draw_arc(p-Vector2(0,52),18+86*u,0,TAU,54,Color("ffca49",a),3*a,true)
+				var qi=warband.vfx.item_for(fx,true,"burst",2,1.0,1)
+				warband.vfx.quad(qi,p-Vector2(0.,46.),42.+64.*u,22.+24.*u,Color("ffca49"),u,0.0)
 	spell_lights.finish()
 
 func tick():

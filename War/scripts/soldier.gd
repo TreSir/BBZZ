@@ -123,6 +123,7 @@ func present(alpha:float):
 			show_frame(attack_pose(phase))
 		elif s.walk and flinch<=0. and not (s.type==8 and s.prayer>2.42):
 			show_frame(walk_frame(lerpf(s.previous_step,s.step,alpha)))
+	if rage_fx and rage_fx.visible:rage_fx.follow_pose(self)
 	if dash_fx and dash_fx.visible:dash_fx.present(self,s.age+alpha*RULES.STEP)
 	if not falling and s.type in [0,9]:sample_crest(alpha*RULES.STEP)
 	if ghost and ghost.visible:echo_pose(alpha*RULES.STEP)
@@ -210,7 +211,10 @@ func setup(unit):
 		animator.pause()
 		if s.type==2:
 			rig.setup_battle(art.material)
-			for part in rig.assembly+[rig.staff.get_node("Art")]:part.light_mask=2
+			for part in rig.assembly+[rig.staff.get_node("Art")]:
+				part.light_mask=2
+				if part.material and part.material!=art.material and not part.material in materials:
+					materials.append(part.material)
 		else:
 			wolf_joints=rig.find_children("*","Bone2D")
 			for layer in rig.get_children():
@@ -348,7 +352,7 @@ func evolve():
 	if mode==0 or s.type!=3:return
 	transform_time=.56
 	if not rage_fx:
-		rage_fx=preload("res://fx/skills/rage.gd").new()
+		rage_fx=preload("res://fx/skills/yeti/rage.gd").new()
 		rage_fx.foot=Vector2.ZERO
 		rage_fx.scale=Vector2.ONE*.39
 		add_child(rage_fx)
@@ -499,7 +503,7 @@ func sync(dt,boosted):
 	grow=move_toward(grow,1.20 if s.evo else (1.0+.06*minf(1.,s.credit) if s.type==3 else 1.),dt*.55)
 	var feet:=Vector3(s.x,s.y,h*grow)
 	if last_feet!=feet:
-		art.material.set_shader_parameter("feet",feet)
+		for m in materials:m.set_shader_parameter("feet",feet)
 		last_feet=feet
 	if rig:update_rig(dt,attack)
 	else:

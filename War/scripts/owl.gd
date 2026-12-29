@@ -43,11 +43,45 @@ func _process(delta):
 	var progress=t/player.current_animation_length
 	update_magic(t*TAU/PERIOD if clip=="idle" else 0.,progress if clip=="attack" else 0.,progress if clip=="fall" else 0.)
 
+const COAT_CLOTH=preload("res://fx/coat_cloth.gdshader")
+const OWL_TEX=Vector2(1536.0,1024.0)
+
 func setup_battle(coat):
 	battle=true
 	set_process(false)
 	player.pause()
-	for art in assembly+[$Staff/Art]:art.material=coat
+	for art in assembly+[$Staff/Art]:
+		if coat and (art.get_parent().name=="Cape" or art.get_parent().name=="Mantle"):
+			var cm=coat.duplicate()
+			cm.shader=COAT_CLOTH
+			if art.get_parent().name=="Cape":
+				cm.set_shader_parameter("uv_origin",Vector2(500.,570.)/OWL_TEX)
+				cm.set_shader_parameter("uv_span",Vector2(475.,410.)/OWL_TEX)
+				cm.set_shader_parameter("pin_axis",Vector2(-0.68,0.73))
+				cm.set_shader_parameter("pin_start",0.12)
+				cm.set_shader_parameter("pin_end",0.92)
+				cm.set_shader_parameter("flow_amp",18.0)
+				cm.set_shader_parameter("flutter_amp",8.5)
+				cm.set_shader_parameter("wave_freq",5.2)
+				cm.set_shader_parameter("wind_push",10.0)
+				cm.set_shader_parameter("flow_dir",Vector2(-0.92,0.39))
+				cm.set_shader_parameter("sheen_color",Color(0.84,0.72,1.0,1.0))
+			else:
+				cm.set_shader_parameter("uv_origin",Vector2(975.,125.)/OWL_TEX)
+				cm.set_shader_parameter("uv_span",Vector2(440.,385.)/OWL_TEX)
+				cm.set_shader_parameter("pin_axis",Vector2(0.0,1.0))
+				cm.set_shader_parameter("pin_start",0.48)
+				cm.set_shader_parameter("pin_end",0.96)
+				cm.set_shader_parameter("flow_amp",8.0)
+				cm.set_shader_parameter("flutter_amp",3.8)
+				cm.set_shader_parameter("wave_freq",4.8)
+				cm.set_shader_parameter("wind_push",3.0)
+				cm.set_shader_parameter("flow_dir",Vector2(-0.96,0.28))
+				cm.set_shader_parameter("sheen_strength",0.10)
+				cm.set_shader_parameter("sheen_color",Color(1.0,0.88,0.52,1.0))
+			art.material=cm
+		else:
+			art.material=coat
 
 func pose(clip:String,t:float,age:float,seed_id:int):
 	if player.assigned_animation!=clip:

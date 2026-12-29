@@ -29,7 +29,7 @@ const HURT_TIME=.32
 const COMPANY={
 	4:{"folder":"04_雪球鼠","cell":Vector2i(192,152),"origin":Vector2(99,118),"scale":0.16,"stride":427.,"idle":1.85},
 	5:{"folder":"05_冰角鹿枪兵","cell":Vector2i(240,176),"origin":Vector2(115,135),"scale":0.19,"stride":402.,"idle":2.48},
-	6:{"folder":"06_雪兔弓手","cell":Vector2i(216,176),"origin":Vector2(115,137),"scale":0.18,"stride":384.,"idle":2.16},
+	6:{"folder":"06_雪兔弓手","cell":Vector2i(192,176),"origin":Vector2(95,148),"scale":0.18,"stride":414.,"idle":3.},
 	7:{"folder":"07_暗影鼬","cell":Vector2i(200,160),"origin":Vector2(90,144),"scale":0.19,"stride":314.,"idle":2.4},
 	8:{"folder":"08_铃兰灵羊","cell":Vector2i(208,164),"origin":Vector2(113,138),"scale":0.18,"stride":317.,"idle":2.75},
 	9:{"folder":"09_冰川巨象","cell":Vector2i(320,232),"origin":Vector2(148,201),"scale":0.26,"stride":320.,"idle":3.2},

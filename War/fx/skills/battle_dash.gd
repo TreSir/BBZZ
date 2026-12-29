@@ -86,16 +86,11 @@ func present(actor,age):
 
 func paint(c,over):
 	if not over:
-		if crowded:
-			if clock<.74:IMPACTS.paint(c,SHEET,"dash_launch",Vector2(-51,0),1,clock/.74,FX_SCALE)
-			if clock>=.14 and clock<.88:
-				IMPACTS.paint(c,SHEET,"dash_land",end_point+Vector2(31,0),1,(clock-.14)/.74,FX_SCALE)
-		else:
-			dust(c,Vector2(-51,0),clock,1.,.89)
-			dust(c,end_point+Vector2(31,0),clock-.14,-1.,.6)
+		dust(c,Vector2(-51,0),clock,1.,.89)
+		dust(c,end_point+Vector2(31,0),clock-.14,-1.,.6)
 		streams(c,clock,Vector2.ZERO,end_point)
+		if since_hit>=0.:cut(c,since_hit,false)
 		return
 	if since_hit<0.:return
-	halo(c,grip,Vector2.ONE*88,Color(FIRE,.86*(1.-smoothstep(.04,.32,since_hit))))
-	if crowded:IMPACTS.paint(c,SHEET,"dash_cut",impact_point,1,since_hit/.59,FX_SCALE)
-	else:cut(c,since_hit)
+	vfx.spark(c,true,grip,78.,FIRE,clampf(since_hit/.32,0.,1.),0.0)
+	cut(c,since_hit,true)

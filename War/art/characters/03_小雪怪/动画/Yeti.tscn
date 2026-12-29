@@ -5780,6 +5780,7 @@ length = 36.0
 bone_angle = 0.0
 
 [node name="Art" type="Sprite2D" parent="Skeleton2D/root/burst" unique_id=1197118793]
+visible = false
 self_modulate = Color(1, 1, 1, 0)
 z_index = 15
 texture = ExtResource("14_cdqtk")
@@ -5792,6 +5793,7 @@ length = 36.0
 bone_angle = 0.0
 
 [node name="Art" type="Sprite2D" parent="Skeleton2D/root/shard0" unique_id=175033276]
+visible = false
 self_modulate = Color(1, 1, 1, 0)
 z_index = 16
 texture = ExtResource("15_bpay3")
@@ -5804,6 +5806,7 @@ length = 36.0
 bone_angle = 0.0
 
 [node name="Art" type="Sprite2D" parent="Skeleton2D/root/shard1" unique_id=991106215]
+visible = false
 self_modulate = Color(1, 1, 1, 0)
 z_index = 17
 texture = ExtResource("15_bpay3")
@@ -5816,6 +5819,7 @@ length = 36.0
 bone_angle = 0.0
 
 [node name="Art" type="Sprite2D" parent="Skeleton2D/root/shard2" unique_id=1281144093]
+visible = false
 self_modulate = Color(1, 1, 1, 0)
 z_index = 18
 texture = ExtResource("15_bpay3")
@@ -5828,6 +5832,7 @@ length = 36.0
 bone_angle = 0.0
 
 [node name="Art" type="Sprite2D" parent="Skeleton2D/root/shard3" unique_id=481357150]
+visible = false
 self_modulate = Color(1, 1, 1, 0)
 z_index = 19
 texture = ExtResource("15_bpay3")
@@ -5840,6 +5845,7 @@ length = 36.0
 bone_angle = 0.0
 
 [node name="Art" type="Sprite2D" parent="Skeleton2D/root/shard4" unique_id=301878747]
+visible = false
 self_modulate = Color(1, 1, 1, 0)
 z_index = 20
 texture = ExtResource("15_bpay3")
@@ -5852,6 +5858,7 @@ length = 36.0
 bone_angle = 0.0
 
 [node name="Art" type="Sprite2D" parent="Skeleton2D/root/shard5" unique_id=503211948]
+visible = false
 self_modulate = Color(1, 1, 1, 0)
 z_index = 21
 texture = ExtResource("15_bpay3")

@@ -1,10 +1,12 @@
 extends SceneTree
 # Rebuild native, editable cutout rigs with: godot --headless --path War --script ../WarTests/rig_company.gd
 const NAMES={4:"04_雪球鼠",5:"05_冰角鹿枪兵",6:"06_雪兔弓手",8:"08_铃兰灵羊"}
-const PERIOD={4:1.85,5:2.48,6:2.16,8:2.75}
-const STRIDE={4:427.,5:402.,6:384.,8:317.}
+const PERIOD={4:1.85,5:2.48,6:3.,8:2.75}
+const STRIDE={4:427.,5:402.,6:414.,8:317.}
 const SPEED={4:152.,5:122.,6:122.,8:114.}
 const HEIGHT={4:56.,5:95.,6:82.,8:83.}
+const CLOTH_SHADER=preload("res://fx/cloth_wave.gdshader")
+const TEX_SIZE_1254=Vector2(1254.0,1254.0)
 var id
 var actor
 var skeleton
@@ -21,6 +23,7 @@ var neck:Vector2
 
 func _initialize():
 	for k in NAMES:
+		if not OS.get_cmdline_user_args().is_empty() and str(k) not in OS.get_cmdline_user_args():continue
 		id=k
 		var dir="res://art/characters/"+NAMES[k]+"/动画/"
 		actor=Node2D.new()
@@ -81,6 +84,7 @@ func part(key,box,pivot,scale_factor,pos,z,links=[],parent="",mirror=false):
 	for joint in links:
 		bone(joint[0],base+(Vector2(joint[1],joint[2])-uv0)*factor,key)
 		names.append(joint[0])
+	if id==6 and key=="Bow":names=["Upper","Bow","Lower"]
 	var points=PackedVector2Array()
 	var uv=PackedVector2Array()
 	var faces=[]
@@ -88,6 +92,12 @@ func part(key,box,pivot,scale_factor,pos,z,links=[],parent="",mirror=false):
 	for n in names:masks.append(PackedFloat32Array())
 	var cols=ceili((box[2]-box[0])/21.) if links or key=="Arrow" else 1
 	var rows=ceili((box[3]-box[1])/21.) if links or key=="Arrow" else 1
+	if key in ["Cape","Scarf","Ribbon"]:
+		cols=ceili((box[2]-box[0])/11.)
+		rows=ceili((box[3]-box[1])/11.)
+	if id==6 and key=="Head":
+		cols=43
+		rows=58
 	for j in rows+1:
 		for i in cols+1:
 			var u=float(i)/cols
@@ -97,13 +107,32 @@ func part(key,box,pivot,scale_factor,pos,z,links=[],parent="",mirror=false):
 			if id==4 and key=="Head":p.y-=38.*(1.-smoothstep(120.,255.,p.x))*v
 			if id==4 and key=="ClubArm":p.y+=39.*smoothstep(150.,235.,p.x)*(1.-v)
 			if id==8 and key=="Staff":p.x+=354.*(1.-smoothstep(768.,1107.,p.y))*(1.-u)
-			if id==6 and key=="Bow":p.x+=30.*smoothstep(960.,1020.,p.y)*(1.-u)
-			if id==6 and key=="Lead":p.x-=42.*(1.-smoothstep(1097.,1140.,p.y))*u
+			if id==6 and key=="Bow":p.x+=14.*smoothstep(120.,234.,p.y)*(1.-smoothstep(405.,451.,p.y))*(1.-u)
+			if id==6 and key=="FarEar":p.x+=18.*smoothstep(101.,185.,p.y)*(1.-u)
+			if id==6 and key=="Ear":p.x-=20.*(1.-smoothstep(105.,196.,p.y))*u
 			if id==8 and key=="Lead":p.x-=58.*smoothstep(812.,864.,p.y)*u
 			if id==5 and key=="Lead":p.y-=14.*smoothstep(792.,876.,p.x)*v
 			var idx=points.size()
 			uv.append(p)
 			points.append(base+(p-uv0)*factor)
+			if i and j:faces.append(PackedInt32Array([idx-cols-2,idx-cols-1,idx,idx-1]))
+			if id==6 and key=="Head":
+				var eyelid=hare_eyelids(p)
+				masks[0].append(1.-eyelid.x-eyelid.y)
+				masks[1].append(eyelid.x)
+				masks[2].append(eyelid.y)
+				continue
+			if id==6 and key=="Cape":
+				# Split the two trails above the fork, fading to the shared collar.
+				var bend_weight=smoothstep(284.,363.,p.y)
+				var tip_weight=smoothstep(388.,476.,p.y)
+				var right=smoothstep(638.,721.,p.x+.22*(p.y-399.))
+				masks[0].append(1.-bend_weight)
+				for side in 2:
+					var w=bend_weight*(right if side else 1.-right)
+					masks[1+side*2].append(w*(1.-tip_weight))
+					masks[2+side*2].append(w*tip_weight)
+				continue
 			var remaining=1.
 			for q in links.size():
 				var joint=links[q]
@@ -113,12 +142,42 @@ func part(key,box,pivot,scale_factor,pos,z,links=[],parent="",mirror=false):
 				masks[q].append(remaining-w)
 				remaining=w
 			masks[-1].append(remaining)
-			if i and j:faces.append(PackedInt32Array([idx-cols-2,idx-cols-1,idx,idx-1]))
 	mesh.polygon=points
 	mesh.uv=uv
 	mesh.polygons=faces
 	for i in names.size():mesh.add_bone(skeleton.get_path_to(bones[names[i]]),masks[i])
 	if key in ["Rear","FarArm","FarEar"]:mesh.self_modulate=Color(.84,.82,.91)
+	if id==4 and key=="Scarf":
+		mesh.material=make_cloth_mat(Vector2(1195.,1038.)/TEX_SIZE_1254,Vector2(360.,145.)/TEX_SIZE_1254,Vector2(-0.98,0.14),0.08,0.92,1.25,-1.,1085./TEX_SIZE_1254.y,0.12,0.035,1.15,17.,8.5,5.6,Vector2(-0.98,0.16),0.18,0.14,Color(1.0,0.82,0.52,1.0))
+	elif id==5 and key=="Cape":
+		mesh.material=make_cloth_mat(Vector2(576.,528.)/TEX_SIZE_1254,Vector2(494.,225.)/TEX_SIZE_1254,Vector2(-0.92,0.39),0.07,0.92,1.28,-1.,-1.,0.,0.03,0.0,21.,9.5,5.4,Vector2(-0.96,0.28),0.20,0.15,Color(0.76,0.94,1.0,1.0))
+	elif id==8 and key=="Ribbon":
+		mesh.material=make_cloth_mat(Vector2(137.,1090.)/TEX_SIZE_1254,Vector2(417.,215.)/TEX_SIZE_1254,Vector2(1.0,0.0),0.08,0.92,1.25,-1.,1085./TEX_SIZE_1254.y,0.08,0.035,1.25,17.,8.5,5.5,Vector2(-0.98,0.14),0.19,0.14,Color(0.92,1.0,0.72,1.0))
+	elif id==8 and key=="Body":
+		mesh.material=make_cloth_mat(Vector2(915.,200.)/TEX_SIZE_1254,Vector2(490.,295.)/TEX_SIZE_1254,Vector2(0.0,1.0),0.52,0.96,1.5,-1.,-1.,0.,0.04,0.0,5.5,2.6,4.8,Vector2(-0.95,0.30),0.08,0.07,Color(1.0,0.98,0.86,1.0))
+
+func make_cloth_mat(orig:Vector2,span:Vector2,pin_ax:Vector2,p_s:float,p_e:float,p_pow:float,fx:float,fy:float,fskew:float,fspread:float,fphase:float,amp:float,flut:float,freq:float,fdir:Vector2,sheen:float,shd:float,scol:Color)->ShaderMaterial:
+	var m=ShaderMaterial.new()
+	m.shader=CLOTH_SHADER
+	m.set_shader_parameter("uv_origin",orig)
+	m.set_shader_parameter("uv_span",span)
+	m.set_shader_parameter("pin_axis",pin_ax)
+	m.set_shader_parameter("pin_start",p_s)
+	m.set_shader_parameter("pin_end",p_e)
+	m.set_shader_parameter("pin_power",p_pow)
+	if fx>=0.:m.set_shader_parameter("fork_uv_x",fx)
+	if fy>=0.:m.set_shader_parameter("fork_uv_y",fy)
+	m.set_shader_parameter("fork_skew",fskew)
+	m.set_shader_parameter("fork_spread",fspread)
+	m.set_shader_parameter("fork_phase",fphase)
+	m.set_shader_parameter("flow_amp",amp)
+	m.set_shader_parameter("flutter_amp",flut)
+	m.set_shader_parameter("wave_freq",freq)
+	m.set_shader_parameter("flow_dir",fdir)
+	m.set_shader_parameter("sheen_strength",sheen)
+	m.set_shader_parameter("shadow_strength",shd)
+	m.set_shader_parameter("sheen_color",scol)
+	return m
 
 func leg(key,box,x,y,knee,ankle,sole,hip,pad):
 	var factor=(pad.y-hip.y)/(ankle-y)
@@ -149,28 +208,7 @@ func build():
 			part("FarArm",[754,606,1133,746],[819,667],.49,[64,-298],3,[["FarElbow",926,683,Vector2.RIGHT,49.],["FarHand",1072,683,Vector2.RIGHT,38.]])
 			part("Lance",[31,1086,1221,1254],[437,1167],.536,[2,-221],10)
 			part("Arm",[757,462,1149,602],[823,524],.53,[-77,-299],11,[["Elbow",951,550,Vector2.RIGHT,49.],["Hand",1083,546,Vector2.RIGHT,38.]])
-		6:
-			waist=Vector2(0,-171)
-			neck=Vector2(0,-313)
-			leg("Rear",[36,930,254,1234],113,1000,1081,1152,1221,Vector2(-51,-143),Vector2(-105,-44))
-			leg("Lead",[256,930,517,1234],349,1000,1081,1152,1221,Vector2(54,-143),Vector2(95,-44))
-			part("Cape",[0,432,514,929],[355,635],.58,[-51,-283],0,[["Silk",255,746,Vector2(-.3,.9),84.],["Tip",145,822,Vector2(-.76,.68),90.]])
-			part("Body",[852,34,1224,463],[1043,277],.63,waist,5,[["Hem",1024,322,Vector2.DOWN,56.]])
-			part("Head",[14,60,403,413],[212,359],.526,neck,8)
-			part("Ear",[414,44,624,431],[544,396],.443,[-50,-444],7,[["EarTip",509,227,Vector2.UP,113.]],"Head")
-			part("FarEar",[626,41,822,433],[724,398],.428,[12,-452],6,[["FarTip",726,231,Vector2.UP,114.]],"Head")
-			part("FarArm",[532,718,938,870],[594,789],.52,[61,-254],3,[["FarElbow",723,789,Vector2.RIGHT,45.],["FarHand",877,783,Vector2.RIGHT,41.]])
-			part("Arm",[534,534,940,685],[603,598],.47,[-66,-250],13,[["Elbow",730,611,Vector2.RIGHT,50.],["Hand",873,597,Vector2.RIGHT,43.]])
-			part("Bow",[968,468,1246,1208],[1171,831],.452,[208,-248],10,[["Bend",1171,823,Vector2.UP,75.]])
-			part("Arrow",[481,1020,1000,1100],[534,1061],.705,[-5,-261],11)
-			var string=Line2D.new()
-			string.name="Bowstring"
-			string.z_index=12
-			string.default_color=Color("572722")
-			string.width=3.6
-			string.antialiased=true
-			actor.add_child(string)
-			string.owner=actor
+		6:build_hare()
 		8:
 			waist=Vector2(0,-151)
 			neck=Vector2(6,-295)
@@ -202,6 +240,9 @@ func pulse(t,low,peak,release,end):
 	return smoothstep(low,peak,t)*(1.-smoothstep(release,end,t))
 
 func perform(clip,t):
+	if id==6:
+		hare_pose(clip,t)
+		return
 	var still=clip=="idle"
 	var run=clip=="walk"
 	var skill=clip=="special"
@@ -226,7 +267,6 @@ func perform(clip,t):
 	var sink=8.*breath+14.*hurt
 	var dx=3.*sway-36.*hurt
 	var hop=0.
-	var ears=0.
 	var cast=0.
 	match id:
 		4:
@@ -238,14 +278,6 @@ func perform(clip,t):
 			tilt+=8.*float(run)+2.*step-13.*strain+(18. if skill else 11.)*snap-5.*settle
 			sink+=12.*beat+(44. if skill else 18.)*strain+13.*snap+13.*follow-8.*settle
 			dx+=6.*step-47.*strain+(108. if skill else 71.)*snap-23.*recoil
-		6:
-			hop=26.*(1.-beat) if run else 0.
-			if skill:
-				recoil=pulse(a,.465,.50,.516,.644)+pulse(a,.69,.728,.742,.864)+pulse(a,.92,.956,.965,1.)
-			ears=16.*beat-32.*float(run)-18.*strain+9.*follow+13.*recoil-18.*death_hit
-			tilt+=12.*float(run)+3.*step-6.*strain+5.*snap-7.*recoil
-			sink+=8.*step+19.*strain-13.*snap
-			dx+=5.*step-14.*strain+5.*snap-24.*recoil
 		8:
 			cast=pulse(a,.085,.437,.55,.97) if skill else 0.
 			tilt+=4.*float(run)+2.*step-9.*strain+12.*snap-17.*cast+4.*follow
@@ -253,9 +285,9 @@ func perform(clip,t):
 			sink+=9.*beat+21.*strain+12.*follow
 			dx+=9.*step-25.*strain+32.*snap-36.*cast
 	# Distinct loss-of-balance poses before ground contact.
-	dx-=death_hit*{4:31.,5:15.,6:21.,8:10.}[id]
-	sink-=death_hit*{4:35.,5:12.,6:41.,8:7.}[id]
-	tilt+=drop*{4:9.,5:24.,6:-5.,8:14.}[id]
+	dx-=death_hit*{4:31.,5:15.,8:10.}[id]
+	sink-=death_hit*{4:35.,5:12.,8:7.}[id]
+	tilt+=drop*{4:9.,5:24.,8:14.}[id]
 	var drift=Vector2(dx,sink-hop)
 	var torso=Transform2D(deg_to_rad(tilt),waist+drift)
 	var attach=func(k):return torso*(rest[k]-waist)
@@ -270,14 +302,13 @@ func perform(clip,t):
 		var toe=0.
 		if run:
 			var u=fposmod(t+(.5 if side<0 else 0.),1.)
-			var contact={4:.405,5:.5,6:.398,8:.54}[id]
+			var contact={4:.405,5:.5,8:.54}[id]
 			var swing=clampf((u-contact)/(1.-contact),0.,1.)
 			var kick=sin(PI*swing)
 			var reach=STRIDE[id]*contact
 			pad.x=reach*.5-STRIDE[id]*minf(u,contact)+reach*smoothstep(.08,.90,swing)+side*19.
-			pad.y-={4:58.,5:57.,6:72.,8:40.}[id]*kick
+			pad.y-={4:58.,5:57.,8:40.}[id]*kick
 			toe=kick*(44.-72.*swing)
-			if id==6:pad.x-=29.*sin(swing*TAU)
 		else:
 			if side>0. and id in [4,5]:
 				pad.x+=((102. if skill else 72.) if id==5 else (91. if skill else 58.))*snap
@@ -292,9 +323,9 @@ func perform(clip,t):
 		knee.x+=clampf((151.-hip.distance_to(pad))*.46,0.,50.)+9.
 		chain(k,k+"Knee",k+"Foot",hip,knee,pad,toe)
 	var wave=4.*sway+10.*beat+21.*follow-14.*strain+20.*hurt-14.*settle+14.*death_hit-19.*drop
-	if id in [5,6]:
-		bend("Cape",attach.call("Cape")-rest.Cape,tilt*.32+wave*.55+float(run)*(16. if id==6 else 3.))
-	if id in [5,6,8]:
+	if id==5:
+		bend("Cape",attach.call("Cape")-rest.Cape,tilt*.32+wave*.55+float(run)*3.)
+	if id in [5,8]:
 		bend("Silk",Vector2.ZERO,6.*breath+wave*.6+4.*step)
 		bend("Tip",Vector2.ZERO,6.*sway-9.*step-4.*beat-9.*snap+15.*follow)
 	match id:
@@ -318,33 +349,6 @@ func perform(clip,t):
 			pose.Lance=lance
 			arm("Arm",attach.call("Arm"),lance*Vector2(-44,0),Vector2(-46.+29.*snap,24.),tilt*.5+17.)
 			arm("FarArm",attach.call("FarArm"),lance*Vector2(142,0),Vector2(-3.,19.-12.*snap),tilt*.4)
-		6:
-			bend("Ear",Vector2.ZERO,ears-11.+4.*sway+18.*twitch)
-			bend("EarTip",Vector2.ZERO,-7.*beat+9.*step-12.*follow+6.*breath)
-			bend("FarEar",Vector2.ZERO,ears*.7+11.+7.*breath-13.*twitch)
-			bend("FarTip",Vector2.ZERO,6.*step+8.*sway+9.*follow)
-			var pull=pulse(a,.04,.42,.465,.501)
-			var kick=pulse(a,.468,.50,.53,.78)
-			var released=a>=.499 and a<.88
-			if skill and a>=.5:
-				# Follow the three projectile deadlines in battle.gd, 105 ms apart.
-				var phase=fposmod((a-.5)*.46,.105)
-				pull=pulse(phase,.008,.068,.078,.104)
-				kick=pulse(phase,-.015,0.,.011,.049)
-				released=phase<.046
-			var focus=pulse(a,.02,.31,.958 if skill else .63,1.)
-			var angle=deg_to_rad(8.-11.*focus+3.*beat+2.*sway+16.*hurt-4.*recoil+41.*drop)
-			var grip=Vector2(189,-240)+drift+Vector2(48.*focus+22.*step+11.*recoil,-44.*focus+6.*beat-11.*recoil)
-			var bow=Transform2D(angle,grip)
-			pose.Bow=bow
-			bend("Bend",Vector2.ZERO,-5.*pull+2.*kick)
-			var nock=bow*Vector2(-151.-113.*pull+93.*kick,0.)
-			var fist=bow*Vector2(-151.-125.*pull-151.*kick,0.)
-			pose.Arrow=Transform2D(angle,nock)
-			arm("Arm",attach.call("Arm"),fist,Vector2(-34.*pull,35.-63.*pull-39.*kick),-10.*pull)
-			arm("FarArm",attach.call("FarArm"),grip,Vector2(-5.,23.-21.*focus),-4.*focus)
-			extra["Bowstring:points"]=PackedVector2Array([bow*Vector2(-72.,-150.).rotated(pose.Bend.get_rotation()),nock,bow*Vector2(-59,150)])
-			extra["ArrowArt:visible"]=not released and death<.15
 		8:
 			bend("Ear",Vector2.ZERO,7.*twitch+6.*sway-10.*cast)
 			bend("Ribbon",Vector2.ZERO,6.*breath+7.*step+8.*snap+20.*cast)
@@ -358,15 +362,214 @@ func perform(clip,t):
 	if death>0.:
 		var roll=smoothstep(.17,.728,death)
 		var bounce=sin(PI*smoothstep(.73,.966,death))
-		var angle={4:-1.36,5:-1.18,6:-1.42,8:-1.24}[id]
-		var floor_offset={4:-220.,5:-202.,6:-271.,8:-198.}[id]
+		var angle={4:-1.36,5:-1.18,8:-1.24}[id]
+		var floor_offset={4:-220.,5:-202.,8:-198.}[id]
 		var down=Transform2D(angle*roll+.12*bounce,Vector2(78.*roll,floor_offset*roll-29.*bounce+6.*landing))
 		for k in bones:
 			if bones[k].get_parent()==skeleton:pose[k]=down*pose[k]
-		if id==6:
-			var points=extra["Bowstring:points"]
-			for i in points.size():points[i]=down*points[i]
-			extra["Bowstring:points"]=points
+
+# The hare rig uses a single atlas and a hip-rooted skeleton. UV pivots in
+# connected pieces are also the endpoints of the two-bone chains.
+const BOW_SCALE=.74
+const BOW_PIVOT=Vector2(1072,290)
+const UPPER_NOCK=Vector2(1030,75)
+const LOWER_NOCK=Vector2(1040,476)
+
+func hare_eyelids(p):
+	var near=smoothstep(82.,109.,p.x)*(1.-smoothstep(175.,196.,p.x))
+	near*=smoothstep(119.,155.,p.y)*(1.-smoothstep(204.,222.,p.y))
+	var far=smoothstep(196.,213.,p.x)*(1.-smoothstep(234.,246.,p.x))
+	far*=smoothstep(143.,163.,p.y)*(1.-smoothstep(197.,202.,p.y))
+	return Vector2(near,far)
+
+func hare_marker(key,parent,offset):
+	var marker=Marker2D.new()
+	marker.name=key
+	bones[parent].add_child(marker)
+	marker.owner=actor
+	marker.position=offset
+	return marker
+
+func build_hare():
+	waist=Vector2(0,-175)
+	neck=Vector2(9,-309)
+	bone("Hip",waist)
+	part("Body",[28,280,259,484],[152,450],.90,waist,6,[],"Hip")
+	part("Skirt",[258,299,521,504],[402,344],.77,[1,-181],7,[["Hem",403,402,Vector2.DOWN,38.]],"Hip")
+	part("Cape",[524,237,808,531],[737,276],.96,[-58,-278],0,[["Silk",659,351],["Tip",582,432],["Fold",744,349],["Tail",751,442]],"Body")
+	part("Quiver",[812,242,996,502],[904,377],.79,[-109,-259],1,[],"Body")
+	part("Head",[22,32,264,265],[145,235],1.02,neck,9,[["Lid",146,186],["FarLid",226,185]],"Body")
+	part("Ear",[265,29,440,248],[407,216],1.,[-42,-451],8,[["EarTip",365,139,Vector2.UP,56.]],"Head")
+	part("FarEar",[433,26,576,241],[537,210],.97,[25,-451],8,[["FarTip",504,125,Vector2.UP,58.]],"Head")
+	part("Ribbon",[607,54,685,234],[661,110],.72,[-72,-483],10,[["RibbonTip",654,162,Vector2.DOWN,29.]],"Ear")
+	for lead in [false,true]:
+		var k="Lead" if lead else "Rear"
+		var hip=Vector2(47 if lead else -47,-146)
+		var start=Vector2(376,730) if lead else Vector2(212,726)
+		var end=Vector2(452,790) if lead else Vector2(178,801)
+		var knee=hip+(end-start)*.77
+		var cuff=Vector2(888,709) if lead else Vector2(696,709)
+		var ankle=Vector2(882,790) if lead else Vector2(667,790)
+		part(k,[339,685,488,829] if lead else [134,681,261,838],start,.77,hip,5 if lead else 3,[],"Hip")
+		part(k+"Knee",[834,680,977,841] if lead else [627,680,743,848],cuff,.81,knee,4 if lead else 2,[[k+"Foot",ankle.x,ankle.y,Vector2.DOWN,15.]],k)
+		feet[k]=Vector2(86 if lead else -85,-34 if lead else -42)
+	var shoulder=Vector2(61,-247)
+	part("FarArm",[579,533,721,657],[617,565],.88,shoulder,3,[],"Body")
+	var elbow=shoulder+Vector2(68,58)*.88
+	part("FarElbow",[746,566,921,662],[783,613],.80,elbow,4,[],"FarArm")
+	var grip=elbow+Vector2(107,-3)*.80
+	part("FarHand",[956,566,1046,645],[1001,605],.86,grip,12,[],"FarElbow")
+	part("Bow",[996,18,1125,547],BOW_PIVOT,BOW_SCALE,grip,11,[["Upper",1072,231,Vector2.DOWN,30.],["Lower",1072,350,Vector2.DOWN,30.]],"FarHand")
+	shoulder=Vector2(-80,-227)
+	part("Arm",[56,524,195,660],[150,565],.86,shoulder,14,[],"Body")
+	elbow=shoulder+Vector2(-64,53)*.86
+	part("Elbow",[208,558,404,654],[249,605],.84,elbow,15,[["Hand",361,602,Vector2.RIGHT,19.]],"Arm")
+	part("Arrow",[707,90,994,140],[721,115],1.10,rest.Hand,13,[],"Hand")
+	var string=preload("res://art/characters/06_雪兔弓手/动画/bowstring.gd").new()
+	string.name="Bowstring"
+	actor.add_child(string)
+	string.owner=actor
+	string.z_index=12
+	string.width=3.2
+	string.default_color=Color("ffcd6b")
+	string.antialiased=true
+	string.top=hare_marker("StringTop","Upper",(UPPER_NOCK-BOW_PIVOT)*BOW_SCALE-bones.Upper.rest.origin)
+	string.bottom=hare_marker("StringBottom","Lower",(LOWER_NOCK-BOW_PIVOT)*BOW_SCALE-bones.Lower.rest.origin)
+	string.pull=hare_marker("StringPull","Hand",Vector2.ZERO)
+	string.free_string=hare_marker("Rebound","Arrow",Vector2.ZERO)
+	string.arrow=actor.get_node("ArrowArt")
+
+# Solve a two-link chain in the actor plane. Projected segment lengths allow
+# the archer's drawing elbow to fold towards the camera. Compensate at the
+# child joint so boots, fists and bow keep their original scale.
+func hare_limb(parent,key,joint,tip,start,end,angle,bend_side,depth=1.):
+	var upper=rest[joint]-rest[key]
+	var lower=rest[tip]-rest[joint]
+	var span=start.distance_to(end)
+	var a=upper.length()*depth
+	var b=lower.length()
+	var stretch=maxf(1.,span/(a+b))
+	a*=stretch
+	b*=stretch
+	var along=clampf((span*span+a*a-b*b)/(2.*span),-a,a)
+	var height=sqrt(maxf(0.,a*a-along*along))
+	var axis=start.direction_to(end)
+	var mid=start+axis*along+Vector2(-axis.y,axis.x)*height*bend_side
+	var first=Transform2D(upper.angle_to(mid-start),Vector2.ONE*start.distance_to(mid)/upper.length(),0.,start)
+	var second=Transform2D(lower.angle_to(end-mid),Vector2.ONE*mid.distance_to(end)/lower.length(),0.,mid)
+	var last=Transform2D(deg_to_rad(angle),end)
+	pose[key]=parent.affine_inverse()*first
+	pose[joint]=first.affine_inverse()*second
+	pose[tip]=second.affine_inverse()*last
+	return last
+
+
+
+func hare_pose(clip,t):
+	var idle=clip=="idle"
+	var run=clip=="walk"
+	var volley=clip=="special"
+	var a=t if clip=="attack" or volley else 0.
+	var death=t if clip=="fall" else 0.
+	var flinch=pulse(t,0.,.2,.23,1.) if clip=="hurt" else pulse(death,0.,.14,.19,.55)
+	var drop=smoothstep(.21,.73,death)
+	var bounce=pulse(death,.68,.75,.76,.94)
+	var p=TAU*t
+	var breath=sin(p*2.) if idle else 0.
+	var sway=sin(p-.7) if idle else 0.
+	# Ear catches a sound, head follows, then the aim settles.
+	var listen=pulse(t,.36,.48,.61,.85) if idle else 0.
+	var flick=pulse(t,.306,.354,.363,.445)-.42*pulse(t,.395,.46,.47,.53) if idle else 0.
+	var track=pulse(t,.403,.49,.55,.75) if idle else 0.
+	var bound=float(run)
+	var land=pulse(t,.0,.168,.18,.4)*bound
+	var air=clampf((t-.4)/.6,0.,1.) if run else 0.
+	var lift=4.*air*(1.-air)
+	var push=pulse(t,.19,.38,.4,.645)*bound
+	var wave=sin(p-.48)*bound
+	var brace=pulse(a,0.,.16,.185,.35)
+	var aim=pulse(a,.083,.37,.972 if volley else .6,1.)
+	var pull=pulse(a,.12,.393,.489,.5)
+	var recoil=pulse(a,.489,.5,.55,.85)
+	var loose=a>=.5 and a<.84
+	var pitch=0.
+	if volley:
+		# Arrow two climbs above the pack, arrow three skims the line.
+		var age=(a-.5)*.46
+		pitch=-11.*pulse(age,.007,.083,.105,.17)+6.*pulse(age,.119,.189,.21,.23)
+		if age>=0.:
+			var phase=fposmod(age+.000001,.105)
+			pull=pulse(phase,.035,.077,.10,.105)
+			recoil=1.-smoothstep(.013,.047,phase)+smoothstep(.1,.105,phase)
+			loose=phase<.05
+	var lean=12.*bound+7.*push-4.*lift+1.9*sway-5.*listen+6.*brace-7.*aim-13.*flinch+4.*drop
+	var sink=8.*breath-11.*listen+32.*land-77.*lift+23.*brace-8.*aim+6.*recoil-25.*flinch+20.*drop+12.*bounce
+	var dx=4.*sway+9.*listen+8.*wave-13.*brace-15.*recoil-45.*flinch-21.*drop
+	var body=Transform2D(deg_to_rad(lean),waist+Vector2(dx,sink))
+	var attach=func(key):return body*(rest[key]-waist)
+	pose.Hip=Transform2D(deg_to_rad(lean*.26),body.origin)
+	pose.Body=pose.Hip.affine_inverse()*body
+	bend("Skirt",Vector2.ZERO,2.*wave+3.*sway)
+	bend("Hem",Vector2.ZERO,7.*sway+14.*wave-9.*push+9.*flinch-8.*recoil)
+	var look=2.*breath-7.*listen+4.*track+4.*wave+5.*land+3.*brace-4.*aim+pitch*.45-12.*flinch+8.*drop+9.*bounce
+	pose.Head=body.affine_inverse()*Transform2D(deg_to_rad(look),attach.call("Head")+Vector2(5.*track,3.*breath))
+	var blink=pulse(t,.738,.758,.775,.802) if idle else maxf(flinch,drop)
+	for lid in ["Lid","FarLid"]:
+		var closure=maxf(blink,aim*.19 if lid=="Lid" else aim*.44)
+		pose[lid]=Transform2D(0.,Vector2(1.,1.-.925*closure),0.,bones[lid].rest.origin)
+	var sweep=-40.*bound-14.*push+13.*land+7.*wave-12.*brace-10.*aim+10.*recoil+18.*flinch-27.*drop
+	bend("Ear",Vector2.ZERO,-4.+sweep*.76+4.*sway+22.*flick+15.*listen)
+	bend("FarEar",Vector2.ZERO,24.+sweep*.86+5.*breath+17.*track-7.*flick-14.*push)
+	bend("EarTip",Vector2.ZERO,-9.*flick-8.*track+4.*breath-15.*wave+9.*land-14.*flinch-21.*drop)
+	bend("FarTip",Vector2.ZERO,5.*sway+11.*flick-13.*wave-8.*push+5.*recoil-12.*drop)
+	bend("Ribbon",Vector2.ZERO,12.+10.*sway+24.*bound-18.*flick+12.*recoil)
+	bend("RibbonTip",Vector2.ZERO,9.*breath+12.*wave+9.*track-13.*recoil)
+	var trail=4.*breath+6.*listen+25.*bound-7.*wave+10.*push-9.*land+14.*recoil+16.*flinch-38.*drop
+	bend("Cape",Vector2.ZERO,18.+trail-lean)
+	bend("Silk",Vector2.ZERO,4.*sway+9.*wave+12.*lift-8.*brace+6.*aim-13.*flinch)
+	bend("Tip",Vector2.ZERO,-6.*breath-10.*wave+7.*push-8.*recoil+12.*flinch)
+	bend("Fold",Vector2.ZERO,5.*breath-9.*wave+12.*bound+9.*recoil)
+	bend("Tail",Vector2.ZERO,8.*sway-16.*wave+8.*land-12.*aim)
+	bend("Quiver",Vector2.ZERO,-53.-lean*.4+3.*wave-9.*aim)
+	for key in ["Rear","Lead"]:
+		var lead=key=="Lead"
+		var hip=pose.Hip*bones[key].rest.origin
+		var foot=feet[key]
+		var toe=0.
+		if run:
+			# Two close footfalls, then a shared flight phase. Planted feet
+			# travel back by the actual world distance covered during contact.
+			var u=fposmod(t-(0. if lead else .082),1.)
+			var swing=clampf((u-.318)/.682,0.,1.)
+			var tuck=sin(PI*swing)
+			foot.x=(132. if lead else 9.)-STRIDE[id]*minf(u,.318)+STRIDE[id]*.318*smoothstep(.08,.94,swing)-37.*sin(TAU*swing)+(21. if lead else -18.)*tuck
+			foot.y-=tuck*(122. if lead else 88.)
+			toe=tuck*(59.-81.*swing)
+		else:
+			foot+=Vector2((20. if lead else -17.)*aim,(-8. if lead else -14.)*flinch-9.*drop)
+			toe=(12. if lead else -14.)*flinch-14.*drop
+		hip.x+=clampf((foot.x-hip.x)*.26,-42.,42.)
+		hare_limb(pose.Hip,key,key+"Knee",key+"Foot",hip,foot,toe,-1.)
+	var angle=deg_to_rad(9.+2.*sway-6.*listen+4.*bound+3.*wave+5.*brace-12.*aim+pitch-3.*recoil-7.*flinch-8.*drop)
+	var grip=Vector2(220+dx,-234+sink)+Vector2(14.*bound+7.*aim+12.*push,-6.*listen-23.*land-19.*aim-8.*recoil-22.*drop)
+	var bow=Transform2D(angle,grip)
+	var shoulder=attach.call("FarArm")
+	var hold=hare_limb(body,"FarArm","FarElbow","FarHand",shoulder,grip,rad_to_deg(angle),1.)
+	pose.Bow=hold.affine_inverse()*bow
+	var flex=10.*pull-3.*recoil
+	bend("Upper",Vector2.ZERO,-flex)
+	bend("Lower",Vector2.ZERO,flex)
+	var nock=bow*Vector2(-130.-111.*pull+94.*recoil,-27.)
+	var draw_hand=nock-Vector2(221.*recoil,0.).rotated(angle)
+	var draw=clampf(pull+recoil,0.,1.)
+	shoulder=attach.call("Arm")
+	var hand=hare_limb(body,"Arm","Elbow","Hand",shoulder,draw_hand,-9.*aim+pitch-5.*recoil,-1.,1.-.18*draw)
+	pose.Arrow=hand.affine_inverse()*Transform2D(angle,nock)
+	extra["ArrowArt:visible"]=not loose and death<.145
+	if death>0.:
+		var roll=smoothstep(.19,.736,death)
+		var down=Transform2D(-1.43*roll+.09*bounce,Vector2(211.*roll,-247.*roll-13.*bounce))
+		pose.Hip=down*pose.Hip
 
 func animate(clip):
 	var anim=Animation.new()
@@ -376,6 +579,7 @@ func animate(clip):
 	var looping=clip in ["idle","walk"]
 	anim.loop_mode=Animation.LOOP_LINEAR if looping else Animation.LOOP_NONE
 	var count={"idle":44,"walk":32,"attack":40,"special":60,"hurt":14,"fall":25,"RESET":1}[clip]
+	if id==6:count={"idle":90,"special":92,"attack":92}.get(clip,count)
 	var frames=[]
 	var aux=[]
 	for j in range(count+(0 if looping else 1)):
@@ -386,11 +590,11 @@ func animate(clip):
 		frames.append(pose)
 		aux.append(extra)
 	for k in bones:
-		for prop in ["position","rotation"]:
+		for prop in (["position","rotation","scale"] if id==6 else ["position","rotation"]):
 			var values=[]
 			for frame in frames:
 				var x=frame[k]
-				values.append(x.origin if prop=="position" else x.get_rotation())
+				values.append(x.origin if prop=="position" else (x.get_scale() if prop=="scale" else x.get_rotation()))
 			var track=anim.add_track(Animation.TYPE_VALUE)
 			anim.track_set_path(track,NodePath("Skeleton2D/"+str(skeleton.get_path_to(bones[k]))+":"+prop))
 			anim.track_set_interpolation_type(track,Animation.INTERPOLATION_CUBIC_ANGLE if prop=="rotation" else Animation.INTERPOLATION_CUBIC)
@@ -399,5 +603,30 @@ func animate(clip):
 		var track=anim.add_track(Animation.TYPE_VALUE)
 		anim.track_set_path(track,NodePath(key))
 		anim.track_set_interpolation_type(track,Animation.INTERPOLATION_NEAREST)
-		for j in aux.size():anim.track_insert_key(track,anim.length*j/count,aux[j][key])
+		if key.ends_with(":visible"):anim.value_track_set_update_mode(track,Animation.UPDATE_DISCRETE)
+		for j in aux.size():
+			if j and key.ends_with(":visible") and aux[j][key]==aux[j-1][key]:continue
+			anim.track_insert_key(track,anim.length*j/count,aux[j][key])
+	if id in [4,5,8]:
+		var targets=[["ScarfArt",17.,25.,12.,28.]] if id==4 else ([["CapeArt",21.,30.,14.,34.]] if id==5 else [["RibbonArt",17.,25.,10.,26.],["BodyArt",5.,8.,3.,8.]])
+		var mult=2.0 if clip in ["idle","walk"] else 1.5
+		for spec in targets:
+			var np=spec[0]
+			var ct=anim.add_track(Animation.TYPE_VALUE)
+			anim.track_set_path(ct,NodePath(np+":material:shader_parameter/flow_phase"))
+			anim.track_set_interpolation_type(ct,Animation.INTERPOLATION_LINEAR)
+			var at=anim.add_track(Animation.TYPE_VALUE)
+			anim.track_set_path(at,NodePath(np+":material:shader_parameter/flow_amp"))
+			anim.track_set_interpolation_type(at,Animation.INTERPOLATION_LINEAR)
+			var pt=anim.add_track(Animation.TYPE_VALUE)
+			anim.track_set_path(pt,NodePath(np+":material:shader_parameter/wind_push"))
+			anim.track_set_interpolation_type(pt,Animation.INTERPOLATION_LINEAR)
+			for j in count+(0 if looping else 1):
+				var u=float(j)/count
+				var ti=anim.length*u
+				anim.track_insert_key(ct,ti,TAU*mult*u)
+				var gust=sin(PI*u) if clip in ["attack","special"] else 0.0
+				var damp=(1.0-smoothstep(0.18,0.75,u)) if clip=="fall" else 1.0
+				anim.track_insert_key(at,ti,(spec[1] if clip=="idle" else (spec[2] if clip=="walk" else spec[1]+spec[1]*0.7*gust))*damp+2.0*(1.0-damp))
+				anim.track_insert_key(pt,ti,(spec[3] if clip=="idle" else (spec[4] if clip=="walk" else spec[3]+spec[4]*0.7*gust))*damp)
 	library.add_animation(clip,anim)

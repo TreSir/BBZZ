@@ -11,11 +11,6 @@ var charged=false
 var index=0
 var dense=false
 var crowded=false
-const IMPACTS=preload("res://fx/skills/impacts.tres")
-const SHEET=preload("res://fx/skills/impacts.png")
-const FX_SCALE=Vector2.ONE/IMPACTS.RIG_SCALE
-const BEAMS=["","arc_beam1","arc_beam2","arc_beam3"]
-const ARC_KEYS=["","arc_1","arc_2","arc_3"]
 
 static func chest(unit):
 	return Vector2(unit.x,unit.y-Rules.UNITS[unit.type].size*(.64 if unit.type==2 else .48))
@@ -52,58 +47,35 @@ func update(now,cam,sprites):
 			position=actor.position+actor.rig.staff.position*actor.rig.scale*actor.body.scale
 	if target:marks[0]=(chest(target)-position)/scale
 	clock=t-delay
+	rear.queue_redraw()
 	front.queue_redraw()
 	return true
 
 func paint(c,over):
-	if not over:return
-	var dt=clock-travel
-	if dense and charged:
-		if dt<0.:
-			var f=clock/travel
-			var tip=flight(f)
-			halo(c,tip,Vector2.ONE*83.,Color(VIOLET,.8))
-			trail(c,tip,flight(maxf(0.,f-.24)),20.,PINK)
-			star(c,tip,42.,WHITE,clock*6.)
-		elif landed and dt<.41:
-			var a=1.-smoothstep(.12,.41,dt)
-			var path=arc_path(source,marks[0],index,dt,32.)
-			c.draw_polyline(path,Color(VIOLET,a),14.*a)
-			c.draw_polyline(path,Color(ICE,a),6.*a)
-			c.draw_polyline(path,Color(WHITE,a),2.3*a)
-			halo(c,marks[0],Vector2.ONE*120.,Color(PINK,a))
-			star(c,marks[0],69.*a,WHITE,.6)
+	if not over:
+		var dt_g=clock-travel
+		if landed and charged and dt_g>=0. and dt_g<.45:
+			var gi=vfx.item_for(c,false,"quake",4,0.0,-2)
+			vfx.quad(gi,marks[0]+Vector2(0.,96.),145.,46.,VIOLET,dt_g/.45,0.0)
 		return
+	var dt=clock-travel
 	if not branch:
 		if charged and clock<.14:
-			if crowded:IMPACTS.paint(c,SHEET,"arc_cast",source,1,clock/.14,FX_SCALE)
-			else:cast(c,FIRE+clock,1.-clock/.14)
-		if charged and dt<.10:comet_path(c,clock,clock/travel if dt<0. else 1.+dt*8.)
+			cast(c,FIRE+clock,1.-clock/.14)
+		if charged and dt<.10:
+			comet_path(c,clock,clock/travel if dt<0. else 1.+dt*8.)
 		elif not charged and dt<0.:
 			var f=clock/travel
-			var tip=flight(f)
-			var tail=flight(maxf(0.,f-.25))
-			halo(c,tip,Vector2.ONE*91.,Color(VIOLET,.87))
-			trail(c,tip,tail,22.,VIOLET)
-			trail(c,tip,tail,9.,PINK)
-			star(c,tip,54.,PINK,clock*6.)
-			star(c,tip,37.,WHITE,clock*6.)
+			var spine=PackedVector2Array()
+			for j in 8:spine.append(flight(maxf(0.,f-(7-j)*.04)))
+			var bi=vfx.item_for(c,true,"beam",2,1.0,0)
+			vfx.ribbon(bi,spine,20.,VIOLET,f,0.72)
+			var oi=vfx.item_for(c,true,"lance",2,1.0,2)
+			vfx.quad(oi,spine[-1],52.,52.,PINK,f,clock*6.)
 	if not landed or dt<0.:return
 	if charged:
-		if crowded and index>0:
-			# Map the baked midline onto the live endpoints. Short jumps also
-			# contract across the beam, matching arc_path's displacement.
-			var span:Vector2=marks[0]-source
-			var length:=span.length()
-			if dt*1.26<.57 and length>4.:
-				var stretch:=Vector2(length/IMPACTS.BEAM_LENGTH[index],minf(1.,length/245.))
-				IMPACTS.paint(c,SHEET,BEAMS[index],source+span*.5,1,dt*1.26/.57,stretch*FX_SCALE,span.angle())
-			if dt*1.55<.73:IMPACTS.paint(c,SHEET,ARC_KEYS[index],marks[0],1,dt*1.55/.73,FX_SCALE)
-		else:
-			lightning(c,source,marks[0],dt*1.26,index,.91 if branch else .8)
-			impact(c,marks[0],dt*1.55,index)
+		lightning(c,source,marks[0],dt*1.26,index,.91 if branch else .8)
+		impact(c,marks[0],dt*1.55,index)
 	else:
-		var a=1.-smoothstep(0.,.19,dt)
-		halo(c,marks[0],Vector2.ONE*108,Color(VIOLET,a))
-		star(c,marks[0],72.*a,ICE,.45)
-		star(c,marks[0],55.*a,WHITE,.45)
+		var u=clampf(dt/.19,0.,1.)
+		vfx.spark(c,true,marks[0],88.,ICE,u,.45)
