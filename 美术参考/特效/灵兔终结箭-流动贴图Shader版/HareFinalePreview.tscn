@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://fx/skills/hare_finale/hare_finale_fx.gd" id="1_fx"]
+
+[node name="HareFinalePreview" type="Node2D"]
+
+[node name="FX" type="Node2D" parent="."]
+position = Vector2(360, 390)
+script = ExtResource("1_fx")
