@@ -1,6 +1,44 @@
 extends "res://fx/skills/warband.gd"
 const Rules=preload("res://scripts/battle.gd")
 const LIMIT=128
+const Penguin=preload("res://fx/skills/penguin.gd")
+const Porcupine=preload("res://fx/skills/porcupine.gd")
+const Lynx=preload("res://fx/skills/lynx.gd")
+var ice_nodes=[]
+
+# This pool is separate from impact culling: a live slow zone must stay visible.
+func sync_ice(game):
+	var n=0
+	for side in game.b.frost_zones:
+		for zone in side:
+			if n==ice_nodes.size():
+				var ice=Penguin.make_pool()
+				ice.z_index=-1
+				game.ground_fx.add_child(ice)
+				ice_nodes.append(ice)
+			var ice=ice_nodes[n]
+			ice.position=zone.point
+			ice.visible=true
+			Penguin.sample_pool(ice,ice_phase(zone,game))
+			n+=1
+	for i in range(n,ice_nodes.size()):ice_nodes[i].hide()
+
+func ice_phase(zone,game)->float:
+	return ((game.b.ticks-zone.born)*Rules.STEP+game.accumulator)/Rules.Units.PERKS.frost_duration
+
+func statuses(c,ground,game):
+	if not game.b:return
+	for side in game.b.frost_zones:
+		for zone in side:
+			Penguin.paint(self,c,"frost_pool",zone.point,zone.point,1,ice_phase(zone,game),ground,crowded)
+	for actor in game.all_actors:
+		if not actor.visible:continue
+		var s:Rules.Soldier=actor.s
+		if ground and s.chilled:
+			Penguin.paint(self,c,"frost_ring",actor.position,actor.position,s.dir,fmod(s.age+game.accumulator,1.),true,crowded)
+		elif not ground and s.toxic_until>game.b.elapsed:
+			var u=1.-(s.toxic_until-game.b.elapsed-game.accumulator)/Rules.Units.PERKS.toxic_duration
+			Porcupine.paint(self,c,"toxic",actor.position,actor.position-Vector2(0,actor.h*.54),s.dir,u,false,crowded)
 const Firework=preload("res://fx/skills/firework.gd")
 const Drummer=preload("res://fx/skills/drummer.gd")
 const Melee=preload("res://fx/skills/melee_field.gd")
@@ -27,6 +65,7 @@ func give_back(i):
 	pool.append(item)
 
 func clear():
+	for ice in ice_nodes:ice.hide()
 	feathers.clear()
 	vfx.clear()
 	while not active.is_empty():give_back(active.size()-1)
@@ -35,14 +74,14 @@ func advance(step):
 	for i in range(active.size()-1,-1,-1):
 		var item=active[i]
 		item.age+=step
-		if item.age>=item.duration or (item.follows and item.follows.dead and item.kind!="festival"):
+		if item.age>=item.duration or (item.follows and item.follows.dead and item.kind not in ["festival","pool_ball"]):
 			give_back(i)
 
 func add(kind,p,q,dir,duration,tier=0,height=80.,target=null,delay=0.,damage=0):
 	if active.size()>=LIMIT:return
 	var item=Action.new() if pool.is_empty() else pool.pop_back()
 	item.compact=false
-	if active.size()>=9 and kind not in ["arrow","seed","blink","number","snowball","beat","echo","shell","festival"]:
+	if active.size()>=9 and kind not in ["arrow","seed","blink","number","snowball","beat","echo","shell","festival","chill","pool_ball","ember"]:
 		var at=Vector2(target.x,target.y) if target else q
 		for previous in active:
 			if previous.compact:continue
@@ -70,7 +109,7 @@ func projectile(s,target,deadline,crystal_point:=Vector2.ZERO):
 	var travel=absf(target.x-s.x)/835.+.06
 	var delay=maxf(0.,deadline-travel)
 	var tier=1+roundi(delay/.105) if s.type==6 and s.strike%4==0 else 0
-	add("arrow" if s.type==6 else "seed",Vector2(s.x,s.y),Vector2.ZERO,s.dir,travel,tier,Rules.UNITS[target.type].size,target,delay)
+	add("arrow" if s.type==6 else "seed",Vector2(s.x,s.y),Vector2.ZERO,s.dir,travel,tier,Rules.height(target),target,delay)
 
 func crystal_hit(s,point:Vector2,power):
 	var p=Vector2(s.x,s.y)
@@ -85,7 +124,7 @@ func crystal_hit(s,point:Vector2,power):
 func hit(s,target,power):
 	var p=Vector2(s.x,s.y)
 	var q=Vector2(target.x,target.y)
-	var h=Rules.UNITS[target.type].size*(1.2 if target.evo else 1.)
+	var h=Rules.height(target)
 	match s.type:
 		4:add("club",p,q,s.dir,.28,s.surround,h,null,0.,power)
 		5:add("lance",p,q,s.dir,.4,int(target.type==3 or target.type==9),h,null,0.,power)
@@ -103,7 +142,14 @@ func windups(c,actors,interpolation):
 		if not s.pending or s.stun>0.:continue
 		var pace=(1.35 if s.buff>0. else 1.)*(1.15 if s.evo else 1.)
 		var u=1.-maxf(0.,s.wind-interpolation*pace)/Rules.UNITS[s.type].wind
-		if s.throwing:
+		if s.summoned:continue
+		if s.type==Rules.PENGUIN:
+			Penguin.paint(self,c,"pool_wind" if s.special_attack else "chill_wind",actor.position,actor.position,s.dir,u,false,crowded)
+		elif s.type==Rules.PORCUPINE:
+			Porcupine.paint(self,c,"thorn_wind",actor.position,actor.position,s.dir,u,false,crowded)
+		elif s.type==Rules.LYNX:
+			Lynx.paint(self,c,"ember_wind",actor.position,actor.position,s.dir,u,false,crowded)
+		elif s.throwing:
 			var tip=Vector2(-24.,-20.).lerp(Vector2(-17.,-42.),smoothstep(0.,.64,u))
 			tip=tip.lerp(Vector2(1.,-53.),smoothstep(.64,.9,u))
 			tip=tip.lerp(Vector2(21.,-34.),smoothstep(.9,1.,u))
@@ -134,6 +180,7 @@ func paint_pass(c,ground,game):
 		vfx.clear_front()
 		lights=game.spell_lights
 		windups(c,game.all_actors,game.accumulator)
+	statuses(c,ground,game)
 	for item in active:
 		if item.kind=="number":continue
 		if ground and item.kind in ["arrow","seed","feather","bud"]:continue
@@ -147,6 +194,12 @@ func paint_pass(c,ground,game):
 			Firework.paint(self,c,item.kind,item.origin,q-Vector2(0.,item.height*.47),item.side,u,ground,item.compact or crowded)
 		elif item.kind in ["beat","beat_hit","echo","echo_hit","resonate"]:
 			Drummer.paint(self,c,item.kind,item.origin,q-Vector2(0.,item.height*.47),item.side,u,ground,item.compact or crowded)
+		elif item.kind in ["chill","pool_ball","chill_hit"]:
+			if not ground:Penguin.paint(self,c,item.kind,item.origin,q-Vector2(0,item.height*.47),item.side,u,false,item.compact or crowded)
+		elif item.kind in ["thorn_hit","thorns_burst"]:
+			if not ground or item.kind=="thorns_burst":Porcupine.paint(self,c,item.kind,item.origin,q-Vector2(0,item.height*.47),item.side,u,ground,item.compact or crowded)
+		elif item.kind in ["ember","ember_hit","summon_cast","summon_pop","wisp_hit","wisp_mist"]:
+			Lynx.paint(self,c,item.kind,item.origin,q-Vector2(0,item.height*.47),item.side,u,ground,item.compact or crowded)
 		elif item.compact:
 			if not ground:echo_hit(c,item,q,u)
 		elif item.kind in ["snowball","powder","icebreak","cover"]:

@@ -448,7 +448,7 @@ func note(msg):
 
 func recycle(o):
 	if ui.inspected_actor==o:ui.highlight(null)
-	var key=o.s.team*Battle.UNITS.size()+o.s.type
+	var key=-1-o.s.team if o.s.summoned else o.s.team*Battle.UNITS.size()+o.s.type
 	if not pool.has(key):pool[key]=[]
 	if pool[key].size()>=40:
 		o.queue_free()
@@ -457,7 +457,7 @@ func recycle(o):
 	pool[key].append(o)
 
 func spawn(s):
-	var key=s.team*Battle.UNITS.size()+s.type
+	var key=-1-s.team if s.summoned else s.team*Battle.UNITS.size()+s.type
 	var o
 	if pool.has(key) and not pool[key].is_empty():
 		o=pool[key].pop_back()
@@ -779,8 +779,20 @@ func on_event(kind,s,other,value):
 	land.grass_event(kind,s,seconds,other)
 	match kind:
 		"spawn":
-			if s.team==0:ui.orders.deploy(b,s.type)
+			if not s.summoned and s.team==0:ui.orders.deploy(b,s.type)
 			spawn(s)
+		"summon_pop","wisp_mist":
+			var at=Vector2(s.x,s.y)
+			warband.add(kind,at,at,s.dir,.5 if kind=="summon_pop" else .4,0,0.)
+			var actor=sprites[s.id]
+			sprites.erase(s.id)
+			all_actors.erase(actor)
+			recycle(actor)
+		"summon_cast":
+			warband.add(kind,Vector2(s.x,s.y),Vector2(other.x,other.y),s.dir,.66,0,0.)
+		"thorns_burst":
+			var at=Vector2(s.x,s.y)
+			warband.add(kind,at,at,s.dir,.62,0,0.)
 		"fall":
 			all_actors.erase(sprites[s.id])
 			sprites[s.id].fall(other)
@@ -798,9 +810,10 @@ func on_event(kind,s,other,value):
 		"hit":
 			if shake and value>=50 and s.type in [3,9] and seconds-strike_time>.54 and absf(other.x-cam_display-800.)<760.:strike_time=seconds
 			if sprites.has(other.id):sprites[other.id].incoming=signf(other.x-s.x) if s.x!=other.x else -other.dir
-			if s.type==1 and sprites[s.id].dash_fx and sprites[s.id].dash_fx.visible and sprites[s.id].dashing:
-				sprites[s.id].dash_fx.landed(s,other,Battle.UNITS[other.type].size)
+			if s.type==1 and sprites.has(s.id) and sprites[s.id].dash_fx and sprites[s.id].dash_fx.visible and sprites[s.id].dashing:
+				sprites[s.id].dash_fx.landed(s,other,Battle.height(other))
 			elif s.type==2:land_spell(s,other)
+			elif s.type==Battle.PORCUPINE:warband.add("thorn_hit",Vector2(s.x,s.y),Vector2(other.x,other.y),s.dir,.33,0,Battle.height(other),null,0.,value)
 			elif s.type>=4 and s.type<=9:warband.hit(s,other,value)
 			elif s.type==3:
 				Melee.Yeti.strike(self,s,Vector2(other.x,other.y),value)
@@ -810,29 +823,29 @@ func on_event(kind,s,other,value):
 			else:melee_hit("strike",other,s.dir,.26,value)
 		"intercept":
 			melee_at("parry",Vector2(s.x+53.*s.dir,s.y-41.),s.dir,.30,0)
-			if other!=s:warband.add("cover",Vector2(s.x+35.*s.dir,s.y-40.),Vector2.ZERO,s.dir,.32,0,Battle.UNITS[other.type].size,other)
+			if other!=s:warband.add("cover",Vector2(s.x+35.*s.dir,s.y-40.),Vector2.ZERO,s.dir,.32,0,Battle.height(other),other)
 		"snowball":
-			warband.add(kind,Vector2(s.x+21.*s.dir,s.y-34.),Vector2.ZERO,s.dir,value,0,Battle.UNITS[other.type].size*other.rank_scale*(1.2 if other.evo else 1.),other)
+			warband.add(kind,Vector2(s.x+21.*s.dir,s.y-34.),Vector2.ZERO,s.dir,value,0,Battle.height(other),other)
 		"snow_hit":
-			warband.add("powder",Vector2.ZERO,Vector2(other.x,other.y),s.dir,.28,0,Battle.UNITS[other.type].size*other.rank_scale*(1.2 if other.evo else 1.))
+			warband.add("powder",Vector2.ZERO,Vector2(other.x,other.y),s.dir,.28,0,Battle.height(other))
 		"rush_impact","break_rush":
 			var point=Vector2(s.x+83.*s.dir,s.y)
 			warband.add("icebreak",Vector2(s.x,s.y),point,s.dir,.54,int(kind=="break_rush"))
 			if shake and value>0 and absf(point.x-cam_display-800.)<850. and seconds-strike_time>.54:strike_time=seconds
 		"rend":melee_hit("rend",other,s.dir,.42,0)
 		"bolt":cast_spell(s,other,value)
-		"shell","festival","beat","echo":
+		"shell","festival","beat","echo","chill","pool_ball","ember":
 			var aim=Vector2.ZERO if other else land.towers[1-s.team].aim(3.+seconds+value,s.id)
-			var h=Battle.UNITS[other.type].size*other.rank_scale*(1.2 if other.evo else 1.) if other else 0.
+			var h=Battle.height(other) if other and kind!="pool_ball" else 0.
 			warband.add(kind,Vector2(s.x,s.y),aim,s.dir,value,0,h,other)
 			if kind=="echo" and sprites.has(s.id):sprites[s.id].borrow_pose()
-		"pop","beat_hit","echo_hit":
-			var h=Battle.UNITS[other.type].size*other.rank_scale*(1.2 if other.evo else 1.)
+		"pop","beat_hit","echo_hit","chill_hit","ember_hit","wisp_hit":
+			var h=Battle.height(other)
 			warband.add(kind,Vector2(s.x,s.y),Vector2(other.x,other.y),s.dir,.4 if kind=="echo_hit" else .32,0,h,null,0.,value)
 		"resonate":
 			warband.add(kind,Vector2(s.x,s.y),Vector2(other.x,other.y),s.dir,.4,0,0.)
 		"bounce":
-			var h=Battle.UNITS[other.type].size*other.rank_scale*(1.2 if other.evo else 1.)
+			var h=Battle.height(other)
 			warband.add(kind,Vector2(other.x,other.y-h*.47),value,s.dir,Battle.BOUNCE_TICKS*Battle.STEP,0,0.)
 		"fireworks":
 			warband.add(kind,value,value,s.dir,.72,0,0.)
@@ -841,7 +854,7 @@ func on_event(kind,s,other,value):
 			var aim=Vector2.ZERO if other else land.towers[1-s.team].aim(3.+seconds+value,s.id)
 			warband.projectile(s,other,value,aim)
 		"pinions":
-			var h=Battle.UNITS[other.type].size*other.rank_scale*(1.2 if other.evo else 1.)
+			var h=Battle.height(other)
 			warband.add(kind,Vector2(s.x,s.y),Vector2(other.x,other.y),s.dir,.43,0,h)
 		"heal":
 			if other and other.type==8:
@@ -871,6 +884,9 @@ func crystal_contact(s:Battle.Soldier,power:int):
 	var point=base.aim(3.+seconds,s.id) if s.ranged else base.base_contact(s)
 	if s.type==2:
 		land_spell(s,null)
+	elif s.type in [Battle.PENGUIN,Battle.PORCUPINE,Battle.LYNX]:
+		var contact="wisp_hit" if s.summoned else {Battle.PENGUIN:"chill_hit",Battle.PORCUPINE:"thorn_hit",Battle.LYNX:"ember_hit"}[s.type]
+		warband.add(contact,Vector2(s.x,s.y),point,s.dir,.33,0,0.,null,0.,power)
 	elif s.type in [Battle.PANDA,Battle.DRUMMER]:
 		warband.add("pop" if s.type==Battle.PANDA else "beat_hit",Vector2(s.x,s.y),point,s.dir,.32,0,0.,null,0.,power)
 	elif s.type>=4 and s.type<=9:
@@ -917,7 +933,7 @@ func clear_spells():
 func melee_hit(kind:String,victim:Battle.Soldier,dir:int,dur:float,power,ground:=false):
 	var point=Vector2(victim.x,victim.y)
 	if not ground:
-		point.y-=Battle.UNITS[victim.type].size*(1.2 if victim.evo else 1.)*.48
+		point.y-=Battle.height(victim)*.48
 		if kind=="bash":point+=Vector2(-19.*dir,-4.)
 		if kind=="parry":point.x+=12.*dir
 	melee_at(kind,point,dir,dur,power)
@@ -1143,9 +1159,10 @@ func _process(delta):
 		for o:Actor in all_actors:
 			if o.visible:o.present(alpha)
 		auras.update(all_actors)
+		warband.sync_ice(self)
 		for i in range(spells.size()-1,-1,-1):
 			if not spells[i].update(seconds+accumulator,cam_display,sprites):recycle_spell(i)
-		if not effects.is_empty() or not warband.active.is_empty() or advanced>0:
+		if not effects.is_empty() or not warband.active.is_empty() or not b.frost_zones[0].is_empty() or not b.frost_zones[1].is_empty() or advanced>0:
 			fx.queue_redraw()
 			ground_fx.queue_redraw()
 	else:ui.queue_redraw()

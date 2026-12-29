@@ -6,6 +6,8 @@ uniform float fire=0.;
 uniform float ice=0.;
 uniform float flash=0.;
 uniform float chilled=0.;
+uniform float venom=0.;
+uniform float spirit=0.;
 uniform float boost=0.;
 uniform float tint=0.;
 uniform float crowd=0.;
@@ -76,7 +78,15 @@ void fragment(){
 	vec3 cold=mix(vec3(.025,.11,.42),vec3(.15,.85,1.),smoothstep(.14,.66,m));
 	cold=mix(cold,vec3(.9,1.,1.),smoothstep(.74,1.,m));
 	c=mix(c,cold,ice*.9);
-	c=mix(c,vec3(.3,.79,1.),chilled*.51);
+	c=mix(c,vec3(.3,.79,1.),chilled*(.06+.27*smoothstep(.0,.55,1.-(feet.y-world.y)/feet.z)));
+	if(venom>0.){
+		float pulse=0.5+0.5*sin(7.*battle_clock+world.y*.12);
+		c=mix(c, mix(vec3(.53,.12,.72),vec3(.59,1.,.33),pulse), (.12+.44*(1.-upper.a))*venom);
+	}
+	if(spirit>0.){
+		vec3 rim=mix(vec3(.1,.7,1.), vec3(1.,.22,.29),tint);
+		c+=rim*(.18+.65*(1.-min(upper.a,lower.a))+.16*f);
+	}
 	c+=vec3(.112,.062,.004)*boost*(.8+.2*f);
 	// Brief travelling highlight, leaving the ink silhouette legible.
 	float depth=(feet.y-world.y)/feet.z;

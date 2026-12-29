@@ -1,6 +1,6 @@
 extends SceneTree
 const Rules=preload("res://scripts/battle.gd")
-const IMPACT=["strike","saber","bolt","frost","club","lance","feather","knife","bud","tusk","bite","pop","beat_hit"]
+const IMPACT=["strike","saber","bolt","frost","club","lance","feather","knife","bud","tusk","bite","pop","beat_hit","chill_hit","thorn_hit","ember_hit"]
 var game
 var b
 var errors=0
@@ -68,7 +68,7 @@ func single(team,id):
 				landing=spell.position+spell.marks[0]*spell.scale
 			else:
 				for item in game.warband.active:
-					if item.kind=={6:"arrow",8:"seed",11:"shell",12:"beat"}[id]:
+					if item.kind=={6:"arrow",8:"seed",11:"shell",12:"beat",13:"chill",15:"ember"}[id]:
 						check(item.follows==null and item.tier==0,"ordinary crystal flight")
 						landing=item.end
 			check(absf(landing.x-tower.position.x)<32. and absf(landing.y-329.)<61.,"aim %s"%id)
@@ -83,7 +83,7 @@ func single(team,id):
 			check(tower.flash>.9,"crystal flash")
 			if id==2:
 				if game.spells.size()==1 and game.spells[0].landed:contact=landing
-			elif id in [4,5,6,7,8,9,11,12]:
+			elif id in [4,5,6,7,8,9,11,12,13,14,15]:
 				for item in game.warband.active:
 					if item.kind==IMPACT[id]:contact=item.end
 			else:

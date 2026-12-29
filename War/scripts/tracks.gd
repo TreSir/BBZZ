@@ -40,7 +40,7 @@ func advance(b,clock):
 	for line in b.team:
 		for s:Rules.Soldier in line:
 			# The hovering mage doesn't touch the snow.
-			if not s.walk or s.dead or s.type==2:continue
+			if not s.walk or s.summoned or s.dead or s.type==2:continue
 			var scale_factor=clampf(Rules.UNITS[s.type].size/85.,.72,1.6)
 			var stride=clampf(24.*scale_factor,19.,34.)
 			var step=floori(s.step/(stride*.057))

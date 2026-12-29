@@ -76,5 +76,8 @@
     "cost": 65,
     "gain": 8,
     "food": 2
-  }
+  },
+  "13": { "name": "凝霜企鹅", "cost": 70, "gain": 8, "food": 2 },
+  "14": { "name": "棘刺豪猪", "cost": 75, "gain": 8, "food": 2 },
+  "15": { "name": "萤灯灵猫", "cost": 95, "gain": 9, "food": 2 }
 }

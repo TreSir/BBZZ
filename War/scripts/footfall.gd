@@ -35,7 +35,7 @@ func stamp(p:Vector2,dir:int,clock:float,radius:float,weight:float):
 func advance(b,clock,pan):
 	for line in b.team:
 		for s in line:
-			if not s.walk or s.type==2 or absf(s.x-pan-800.)>900.:continue
+			if not s.walk or s.summoned or s.type==2 or absf(s.x-pan-800.)>900.:continue
 			var w=clampf((b.UNITS[s.type].size-52.)/100.,0.,1.)
 			var step=floori(s.step/((22.+12.*w)*.057))
 			if steps.get(s.id,-1)==step:continue

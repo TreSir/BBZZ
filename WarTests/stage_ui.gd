@@ -40,11 +40,12 @@ func test():
 	camp.age=1.
 	await frame("enemy-first")
 	expect(camp.enemies.size()>camp.CAPACITY and game.ui.boxes.intel_9.size==Vector2(60,60),"fixed portrait size")
-	expect(not game.ui.boxes.has("intel_6"),"hidden portraits have no hit areas")
+	var next_portrait="intel_%d"%camp.enemies[camp.CAPACITY]
+	expect(not game.ui.boxes.has(next_portrait),"hidden portraits have no hit areas")
 	camp.scroll(2.1,game.ui)
 	camp.scroll(1.,game.ui)
 	await frame("enemy-scroll")
-	expect(camp.offset==camp.PITCH and not game.ui.boxes.has("intel_9") and game.ui.boxes.has("intel_6"),"automatic scroll")
+	expect(camp.offset==camp.PITCH and not game.ui.boxes.has("intel_9") and game.ui.boxes.has(next_portrait),"automatic scroll")
 	var finger=InputEventScreenTouch.new()
 	finger.position=game.ui.boxes.intel_2.get_center()
 	finger.pressed=true

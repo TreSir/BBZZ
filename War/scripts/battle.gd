@@ -1,6 +1,9 @@
 extends RefCounted
 const Tower=preload("res://scripts/tower.gd")
-const SKILLS=["坚壁防线","突击","星弹连锁","狂暴进化","鼠群围攻","破甲突刺","疾风连射","影遁","生命祈愿","冰川推进","嗜血追猎","隔山花火","借影三拍"]
+const SKILLS=["坚壁防线","突击","星弹连锁","狂暴进化","鼠群围攻","破甲突刺","疾风连射","影遁","生命祈愿","冰川推进","嗜血追猎","隔山花火","借影三拍","玄冰霜池","毒棘反震","双生灯偶"]
+const PENGUIN=13
+const PORCUPINE=14
+const LYNX=15
 const PANDA=11
 const DRUMMER=12
 const BOUNCE_TICKS=14
@@ -61,7 +64,7 @@ func cast(side:int,key:String,point:=Vector2.INF):
 				s.barrier_time=data.duration
 			"renew":
 				if s.hp>=s.cap:continue
-				s.hp=minf(s.cap,s.hp+s.cap*data.ratio)
+				s.hp+=healing(s,s.cap*data.ratio)
 				s.renew_time=data.visual_time
 		affected=true
 	if affected:
@@ -104,6 +107,16 @@ class Soldier:
 	var rush_used:=false
 	var rush_time:=-1.
 	var brace_until:=0.
+	var chilled:=false
+	var toxic_until:=-1.
+	var thorn_ready:=0
+	var tech_started:=-10.
+	var next_call:=-1
+	var wisps:=0
+	var summoned:=false
+	var owner:WeakRef
+	var expires:=0
+	var orphaned:=false
 	var last_contact:WeakRef
 	var contact_at:=-INF
 	var contact_power:=0.
@@ -144,6 +157,11 @@ var remaining=PERIOD
 var elapsed=0.
 var ticks=0
 var team=[[],[]]
+var wisp_count=[0,0]
+var frost_zones=[[],[]]
+static var WISP={"name":"晶光小偶","armor":"light","attack":"magic","role":"suppression","tags":["wisp"],"hint":"贴身自爆","cost":0,"food":0,"gain":0,"desc":"被击杀时碎裂，最多溅射4个敌人。自然消散不爆炸。","reach":Units.PERKS.summon_reach,"wind":Units.PERKS.summon_wind,"rate":Units.PERKS.summon_rate,"speed":Units.PERKS.summon_speed,"siege":Units.PERKS.summon_siege}
+static func height(s:Soldier)->float:
+	return Units.PERKS.summon_size if s.summoned else UNITS[s.type].size*s.rank_scale*(1.2 if s.evo else 1.)
 var towers=[BASE,BASE]
 var gold=[600,600]
 var income=[600,600]
@@ -329,8 +347,127 @@ func covering_guard(s:Soldier)->Soldier:
 			depth=gap
 	return best
 
-func hurt(s,amount,source,ranged=false,echo=false):
+# The same elliptical footprint is used for the painted area and its hit test.
+static func inside(s:Soldier,p:Vector2,r:float)->bool:
+	var dx=s.x-p.x
+	var dy=(s.y-p.y)/.78
+	return dx*dx+dy*dy<=r*r
+
+func refresh_frost(side:int):
+	for foe:Soldier in team[1-side]:
+		foe.chilled=false
+		for zone in frost_zones[side]:
+			if inside(foe,zone.point,Units.PERKS.frost_radius):
+				foe.chilled=true
+				break
+
+func pool_at(s:Soldier,victim:Soldier):
+	var zones=frost_zones[s.team]
+	if zones.size()>=Units.PERKS.frost_cap:zones.pop_front()
+	var pos=Vector2(victim.x,victim.y)
+	zones.append({"point":pos,"born":ticks})
+	refresh_frost(s.team)
+	event.emit("frost_pool",s,victim,pos)
+
+func trigger_thorns(s:Soldier):
+	if s.dead or ticks<s.thorn_ready:return
+	s.thorn_ready=ticks+roundi(Units.PERKS.thorns_cd/STEP)
+	s.tech_started=s.age
+	event.emit("thorns_burst",s,null,0)
+	var p=Vector2(s.x,s.y)
+	for foe:Soldier in team[1-s.team]:
+		if foe.dead or not inside(foe,p,Units.PERKS.thorns_radius):continue
+		foe.toxic_until=elapsed+Units.PERKS.toxic_duration
+		var direction=signf(foe.x-s.x) if foe.x!=s.x else s.dir
+		var push=Units.PERKS.thorns_push*direction*(.4 if "large" in UNITS[foe.type].tags else 1.)
+		displace(foe,push,Units.PERKS.thorns_stun)
+		hurt(foe,Units.PERKS.thorns_power*Units.MATRIX.thrust[UNITS[foe.type].armor]*s.strength,s)
+
+func ambush_landing(s:Soldier):
+	var p=Vector2(s.x,s.y)
+	for guard:Soldier in team[1-s.team]:
+		if guard.type==PORCUPINE and inside(guard,p,Units.PERKS.thorns_trigger_range):
+			trigger_thorns(guard)
+			if s.dead:break
+
+func healing(s:Soldier,amount:float)->float:
+	if elapsed<s.toxic_until:amount*=1.-Units.PERKS.toxic_cut
+	return minf(s.cap-s.hp,amount)
+
+# Wisps share their summoner's light armour, never a purchasable roster slot.
+func summon(owner:Soldier):
+	var side=owner.team
+	var pet=Soldier.new()
+	pet.type=LYNX
+	pet.summoned=true
+	pet.owner=weakref(owner)
+	pet.id=serial
+	serial+=1
+	pet.team=side
+	pet.dir=owner.dir
+	pet.x=clampf(owner.x+owner.dir*53.,GATE,WORLD-GATE)
+	pet.y=clampf(owner.y+(-21. if owner.wisps==0 else 21.),TOP,BOTTOM)
+	pet.previous=Vector2(pet.x,pet.y)
+	pet.hp=Units.PERKS.summon_hp
+	pet.cap=pet.hp
+	pet.cd=.18
+	pet.expires=ticks+roundi(Units.PERKS.summon_life/STEP)
+	owner.wisps+=1
+	wisp_count[side]+=1
+	owner.tech_started=owner.age
+	owner.next_call=ticks+roundi(Units.PERKS.summon_cd/STEP)
+	team[side].append(pet)
+	event.emit("spawn",pet,null,0)
+	event.emit("summon_cast",owner,pet,0)
+
+func dismiss(pet:Soldier,killed:bool):
+	pet.dead=true
+	pet.target=null
+	var master=pet.owner.get_ref()
+	if master:master.wisps-=1
+	wisp_count[pet.team]-=1
+	var explode=killed and not pet.orphaned
+	event.emit("summon_pop" if explode else "wisp_mist",pet,null,0)
+	if not explode:return
+	# Mark dead before splash. Nearby enemy wisps may legitimately chain.
+	var left_to_hit=int(Units.PERKS.summon_pop_targets)
+	var p=Vector2(pet.x,pet.y)
+	for victim:Soldier in team[1-pet.team]:
+		if victim.dead or not inside(victim,p,Units.PERKS.summon_pop_radius):continue
+		hurt(victim,Units.PERKS.summon_pop_power*Units.MATRIX.magic[UNITS[victim.type].armor],pet)
+		left_to_hit-=1
+		if left_to_hit==0:break
+
+func advance_field():
+	for t in 2:
+		var zones=frost_zones[t]
+		if not zones.is_empty():
+			while not zones.is_empty() and ticks-zones.front().born>=roundi(Units.PERKS.frost_duration/STEP):
+				zones.pop_front()
+			refresh_frost(t)
+		if wisp_count[t]:
+			for s:Soldier in team[t]:
+				if s.summoned and not s.dead and ticks>=s.expires:dismiss(s,false)
+		if history[t][LYNX]==0:continue
+		# Freeze the iteration length so a newborn cannot itself summon.
+		for i in team[t].size():
+			var s:Soldier=team[t][i]
+			if s.type!=LYNX or s.summoned or s.dead or s.stun>0.:continue
+			if s.next_call<0:
+				var engaged=absf((GATE if t else WORLD-GATE)-s.x)<=320.
+				if not engaged:
+					for foe:Soldier in team[1-t]:
+						if not foe.dead and absf(foe.x-s.x)<=UNITS[LYNX].reach:
+							engaged=true
+							break
+				if engaged:s.next_call=ticks+roundi(Units.PERKS.summon_first_delay/STEP)
+			elif ticks>=s.next_call and s.wisps<Units.PERKS.summon_cap and wisp_count[t]<Units.PERKS.team_summon_cap:
+				summon(s)
+
+func hurt(s,amount,source,ranged=false,echo=false,direct=false):
 	if s.dead:return 0.
+	if s.chilled:amount*=1.+Units.PERKS.frost_vuln
+	var counter=direct and s.type==PORCUPINE and source and not ranged and not echo
 	if ranged and (not source or UNITS[source.type].attack!="magic"):
 		var guard=covering_guard(s)
 		if guard:
@@ -348,8 +485,10 @@ func hurt(s,amount,source,ranged=false,echo=false):
 		s.barrier-=absorbed
 		s.barrier_flash=.22
 		amount-=absorbed
-		if amount<=0.:return 0.
-	if not echo and source and source.type==3 and not source.evo:
+		if amount<=0.:
+			if counter:trigger_thorns(s)
+			return 0.
+	if (not s.summoned or Units.PERKS.summon_evolution_credit) and not echo and source and source.type==3 and not source.evo:
 		s.assists[source.id]=weakref(source)
 	s.hp-=amount
 	combat_event.emit("damage",source,s,amount)
@@ -357,16 +496,25 @@ func hurt(s,amount,source,ranged=false,echo=false):
 	if s.hp<=0:
 		s.dead=true
 		s.target=null
-		kills[1-s.team]+=1
 		for ref in s.assists.values():
 			var a=ref.get_ref()
 			if a and not a.dead:a.credit+=1
+		if s.summoned:
+			dismiss(s,true)
+			return amount
+		if s.type==LYNX and s.wisps>0:
+			for pet:Soldier in team[s.team]:
+				if pet.summoned and not pet.dead and pet.owner.get_ref()==s:
+					pet.orphaned=true
+					pet.expires=mini(pet.expires,ticks+roundi(Units.PERKS.summon_fade_on_owner_death/STEP))
+		kills[1-s.team]+=1
 		combat_event.emit("kill",source,s,amount)
 		if not loot.is_empty() and s.team==1 and source and source.team==0 and drops_this_wave<loot.limit and loot.tag in UNITS[s.type].tags:
 			drops_this_wave+=1
 			drops.append({"pos":Vector2(s.x,s.y),"gold":loot.gold,"born":ticks})
 			combat_event.emit("drop",source,s,loot.gold)
 		event.emit("fall",s,source,0)
+	elif counter:trigger_thorns(s)
 	if encounter:encounter.on_damage(self,s)
 	return amount
 
@@ -380,7 +528,7 @@ func damage_crystal(s:Soldier,amount:int):
 # Only direct attacks are borrowable. The target is weak so a pair of
 # soldiers trading blows cannot keep one another alive after the battle.
 func remember_hit(s:Soldier,target:Soldier,power:float,ranged:bool):
-	if s.type==DRUMMER or s.dead:return
+	if s.type==DRUMMER or s.dead or s.summoned:return
 	if not s.last_contact or s.last_contact.get_ref()!=target:
 		s.last_contact=weakref(target)
 	s.contact_at=elapsed
@@ -431,11 +579,11 @@ func impact(s:Soldier):
 	var target=s.target.get_ref() if s.target else null
 	if s.target and not target:return
 	var enemy=1-s.team
-	var data=UNITS[s.type]
+	var data=WISP if s.summoned else UNITS[s.type]
 	var scale=s.strength*(Units.PERKS.evolve_power if s.evo else 1.)
 	if target==null:
 		var dmg=roundi(data.siege*scale*(Units.PERKS.siege_bonus if s.type==9 else 1.))
-		if s.type in [2,6,8,PANDA,DRUMMER]:
+		if not s.summoned and s.type in [2,6,8,PANDA,DRUMMER,PENGUIN,LYNX]:
 			# A null bolt target means the far crystal. Siege never spends or
 			# advances a soldier combo, and a released shot survives its caster.
 			var distance=absf((GATE if s.team else WORLD-GATE)-s.x)
@@ -443,13 +591,26 @@ func impact(s:Soldier):
 			if s.type==PANDA:travel=distance/710.+.12
 			travel=ceilf(travel/STEP)*STEP
 			bolts.append([s,null,dmg,travel,false])
-			event.emit({2:"bolt",6:"arrow",8:"seed",PANDA:"shell",DRUMMER:"beat"}[s.type],s,null,travel)
+			event.emit({2:"bolt",6:"arrow",8:"seed",PANDA:"shell",DRUMMER:"beat",PENGUIN:"chill",LYNX:"ember"}[s.type],s,null,travel)
 		else:
 			damage_crystal(s,dmg)
 		return
 	if target.dead or absf(target.x-s.x)>(Units.PERKS.snow_reach if s.throwing else data.reach)+72:return
 	s.strike+=1
+	if s.summoned:
+		var amount=Units.PERKS.summon_base*Units.MATRIX.magic[UNITS[target.type].armor]
+		var hit=hurt(target,amount,s,false,false,true)
+		event.emit("wisp_hit",s,target,roundi(hit))
+		return
 	var power=Units.damage(s.type,target.type)*scale
+	if s.type in [PENGUIN,LYNX]:
+		var travel=ceilf((absf(target.x-s.x)/835.+.06)/STEP)*STEP
+		var kind="ember" if s.type==LYNX else ("pool_ball" if s.special_attack else "chill")
+		bolts.append([s,target,power,travel,false,kind])
+		event.emit(kind,s,target,travel)
+		return
+	if s.type==PORCUPINE:target.toxic_until=elapsed+Units.PERKS.toxic_duration
+	if s.type==1 and target.summoned:power=Units.against(1,"light")*scale
 	if s.type in [PANDA,DRUMMER]:
 		var panda=s.type==PANDA
 		var travel=absf(target.x-s.x)/(710. if panda else 835.)+(.12 if panda else .06)
@@ -465,7 +626,7 @@ func impact(s:Soldier):
 		event.emit("snowball",s,target,travel)
 		return
 	if s.type==7 and s.strike==1:
-		power*=Units.PERKS.ambush_back if "back" in UNITS[target.type].tags else Units.PERKS.ambush
+		power*=Units.PERKS.ambush_back if not target.summoned and "back" in UNITS[target.type].tags else Units.PERKS.ambush
 	if s.type==6 or s.type==8:
 		var travel=absf(target.x-s.x)/835.+.06
 		for i in (3 if s.type==6 and s.strike%4==0 else 1):
@@ -505,17 +666,18 @@ func impact(s:Soldier):
 		power*=Units.PERKS.execute
 		event.emit("rend",s,target,0)
 	remember_hit(s,target,power,false)
-	var dealt=hurt(target,power,s)
-	if s.type==10 and target.dead:
-		s.hp=minf(s.cap,s.hp+s.cap*Units.PERKS.kill_heal)
-		event.emit("heal",s,s,s.cap*Units.PERKS.kill_heal)
+	var dealt=hurt(target,power,s,false,false,true)
+	if s.type==10 and target.dead and (not target.summoned or Units.PERKS.summon_kill_heal) and not s.dead:
+		var gained=healing(s,s.cap*Units.PERKS.kill_heal)
+		s.hp+=gained
+		event.emit("heal",s,s,gained)
 	event.emit("hit",s,target,roundi(dealt))
 
 func heal(s:Soldier):
 	var patient:Soldier
 	var low=1.
 	for u:Soldier in team[s.team]:
-		if u==s or u.dead or u.hp>=u.cap or absf(u.x-s.x)>350. or absf(u.y-s.y)>173.:continue
+		if u==s or u.dead or u.summoned or u.hp>=u.cap or absf(u.x-s.x)>350. or absf(u.y-s.y)>173.:continue
 		var fraction=u.hp/u.cap
 		if fraction<low:
 			low=fraction
@@ -526,14 +688,14 @@ func heal(s:Soldier):
 	s.prayer=3.
 	var group=[patient]
 	for u:Soldier in team[s.team]:
-		if u==patient or u==s or u.dead or u.hp>=u.cap:continue
+		if u==patient or u==s or u.dead or u.summoned or u.hp>=u.cap:continue
 		if absf(u.x-patient.x)<148. and absf(u.y-patient.y)<109.:
 			group.append(u)
 			if group.size()==3:break
 	for u:Soldier in group:
 		var power=Units.PERKS.heal_primary if u==patient else Units.PERKS.heal_secondary
 		if elapsed-u.treated<2.4:power*=Units.PERKS.heal_repeat
-		var amount=minf(u.cap-u.hp,power)
+		var amount=healing(u,power)
 		u.hp+=amount
 		u.treated=elapsed
 		event.emit("heal",u,s,amount)
@@ -560,7 +722,7 @@ func find_enemy(s:Soldier)->Soldier:
 		s.leap=false
 		var far=0.
 		for u:Soldier in team[1-s.team]:
-			if u.dead or "back" not in UNITS[u.type].tags:continue
+			if u.dead or u.summoned or "back" not in UNITS[u.type].tags:continue
 			var gap=(u.x-s.x)*s.dir
 			if gap>far and gap<Units.PERKS.ambush_reach and absf(u.y-s.y)<=164.:
 				target=u
@@ -570,6 +732,7 @@ func find_enemy(s:Soldier)->Soldier:
 			s.y=target.y
 			s.lock=weakref(target)
 			event.emit("blink",s,target,0)
+			ambush_landing(s)
 	if current!=target or (not target and s.focus):s.focus=weakref(target) if target else null
 	s.scan=.10 if target else .24
 	return target
@@ -584,7 +747,7 @@ func choose_pass(s:Soldier,blocker:Soldier):
 		if u==s or u.dead or u==blocker:continue
 		var dx:=(u.x-s.x)*s.dir
 		if dx< -FOOT_X or dx>FOOT_X+26.:continue
-		if u.ranged and not s.ranged:continue
+		if s.summoned or u.summoned or (u.ranged and not s.ranged):continue
 		var y=u.pass_y if u.pass_y>=0. else u.y
 		if absf(y-up)<FOOT_Y or absf(u.y-up)<FOOT_Y:can_up=false
 		if absf(y-down)<FOOT_Y or absf(u.y-down)<FOOT_Y:can_down=false
@@ -599,7 +762,7 @@ func march(s:Soldier,step_x:float,dt:float,victim:Soldier):
 	var travel:=step_x
 	for u:Soldier in allies_at(s.x):
 		if u==s or u.dead or absf(u.y-s.y)>=FOOT_Y:continue
-		if u.ranged and not s.ranged:continue
+		if s.summoned or u.summoned or (u.ranged and not s.ranged):continue
 		var dx:=(u.x-s.x)*s.dir
 		if dx<0. or (dx==0. and u.id>s.id) or dx>=FOOT_X+travel:continue
 		# The oval footprint lets a diagonal neighbour clear the corner.
@@ -616,7 +779,7 @@ func march(s:Soldier,step_x:float,dt:float,victim:Soldier):
 	if s.pass_y>=0.:
 		s.y=move_toward(s.y,s.pass_y,dt*84.)
 		if s.y==s.pass_y:s.pass_y=-1.
-	elif not blocker and victim and s.dir*s.x>=s.pass_until and UNITS[s.type].reach<200 and absf(victim.x-s.x)<245. and absf(victim.y-s.y)>56.:
+	elif not blocker and victim and s.dir*s.x>=s.pass_until and (s.summoned or UNITS[s.type].reach<200) and absf(victim.x-s.x)<245. and absf(victim.y-s.y)>56.:
 		s.y=move_toward(s.y,victim.y,dt*58.)
 	s.x+=s.dir*travel
 	if s.type==9 and not s.rush_used:s.momentum=minf(Units.PERKS.rush_distance,s.momentum+travel)
@@ -671,13 +834,13 @@ func advance_rush(s:Soldier,dt:float):
 				s.cd=UNITS[9].rate-UNITS[9].wind-(RUSH_END-RUSH_IMPACT)
 				var power=Units.damage(9,primary.type)*s.strength
 				remember_hit(s,primary,power,false)
-				hurt(primary,power,s)
+				hurt(primary,power,s,false,false,true)
 			event.emit("rush_impact",s,null,count)
 	if s.rush_time>=RUSH_END-.00001:s.rush_time=-1.
 
 func update_soldier(s:Soldier,dt:float):
 	if s.dead:return
-	var data=UNITS[s.type]
+	var data=WISP if s.summoned else UNITS[s.type]
 	s.flash=maxf(0,s.flash-dt)
 	s.stun=maxf(0,s.stun-dt)
 	s.buff=maxf(0,s.buff-dt)
@@ -689,6 +852,7 @@ func update_soldier(s:Soldier,dt:float):
 	if s.barrier_flash>0.:s.barrier_flash=maxf(0.,s.barrier_flash-dt)
 	if s.renew_time>0.:s.renew_time=maxf(0.,s.renew_time-dt)
 	s.age+=dt
+	if s.toxic_until>0. and elapsed>=s.toxic_until:s.toxic_until=-1.
 	if s.type==3 and s.evo==0 and s.age+.000001>=Units.PERKS.evolve_seconds and s.credit>=Units.PERKS.evolve_kills:
 		s.evo=1
 		s.cap+=Units.PERKS.evolve_health
@@ -697,7 +861,7 @@ func update_soldier(s:Soldier,dt:float):
 		combat_event.emit("evolve",s,null,1)
 		event.emit("evolve",s,null,1)
 	s.walk=false
-	if s.stun>0:return
+	if s.stun>0 or s.orphaned:return
 	if s.rush_time>=0.:
 		advance_rush(s,dt)
 		return
@@ -726,6 +890,7 @@ func update_soldier(s:Soldier,dt:float):
 	var victim:Soldier=s.focus.get_ref() if s.focus else null
 	if s.scan<=0 or (s.focus and (not victim or victim.dead)):
 		victim=find_enemy(s)
+		if s.dead or s.stun>0.:return
 	var distance=absf(victim.x-s.x) if victim else fort_dist
 	if victim and (victim.x-s.x)*s.dir< -data.reach:distance=data.reach
 	var reach=data.reach
@@ -743,11 +908,13 @@ func update_soldier(s:Soldier,dt:float):
 			return
 	var toss=s.type==4 and victim and distance>reach and distance<=Units.PERKS.snow_reach and (victim.x-s.x)*s.dir>0. and absf(victim.y-s.y)<=86. and can_throw(s,victim)
 	if toss:reach=Units.PERKS.snow_reach
-	if s.type==1 and victim and s.leap and distance>reach and distance<(274 if "caster" in UNITS[victim.type].tags else 165):
+	if s.type==1 and victim and s.leap and distance>reach and distance<(274 if not victim.summoned and "caster" in UNITS[victim.type].tags else 165):
 		s.leap=false
 		s.x+=s.dir*(distance-reach+3.)
 		distance=absf(s.x-victim.x)
 		event.emit("dash",s,victim,0)
+		ambush_landing(s)
+		if s.dead or s.stun>0.:return
 	if distance<=reach+.001:
 		s.pass_y=-1.
 		s.pass_until=-INF
@@ -767,7 +934,7 @@ func update_soldier(s:Soldier,dt:float):
 				5:s.special_attack=victim!=null and "large" in UNITS[victim.type].tags
 				6:s.special_attack=victim!=null and s.strike%4==3
 				7:s.special_attack=victim!=null and s.strike==0
-				PANDA,DRUMMER:s.special_attack=victim!=null and s.strike%3==2
+				PANDA,DRUMMER,PENGUIN:s.special_attack=victim!=null and s.strike%3==2
 				9:
 					s.siege_attack=victim==null
 					s.special_attack=victim!=null and s.strike%3==2
@@ -776,7 +943,8 @@ func update_soldier(s:Soldier,dt:float):
 			s.action=data.wind*2.
 			s.cd=data.rate
 	elif s.action<=.08:
-		march(s,minf(data.speed*s.speed_factor*tick,distance-reach),dt,victim)
+		var slow=1.-Units.PERKS.frost_slow*minf(1.,s.control_factor) if s.chilled else 1.
+		march(s,minf(data.speed*s.speed_factor*tick*slow,distance-reach),dt,victim)
 
 const PICKUP_TICKS=24
 func collect_drops():
@@ -841,6 +1009,7 @@ func advance():
 			if s.pending:
 				rally(1)
 				break
+	advance_field()
 	resolve_fuses()
 	for i in range(bolts.size()-1,-1,-1):
 		var shot=bolts[i]
@@ -859,6 +1028,8 @@ func advance():
 				var hit="snow_hit" if shot[0].type==4 else "hit"
 				if shot[0].type==PANDA:hit="pop"
 				elif shot[0].type==DRUMMER:hit="beat_hit"
+				elif shot[0].type==PENGUIN:hit="chill_hit"
+				elif shot[0].type==LYNX:hit="ember_hit"
 				event.emit(hit,shot[0],target,roundi(dealt))
 				if shot.size()>5 and shot[5]=="pinions":
 					event.emit("pinions",shot[0],target,0)
@@ -870,6 +1041,7 @@ func advance():
 							event.emit("chain",target,u,3-extra)
 							extra-=1
 							if extra==0:break
+			if shot.size()>5 and shot[5]=="pool_ball":pool_at(shot[0],target)
 			if shot.size()>5 and shot[5]=="festival":light_fuse(shot[0],target)
 			bolts.remove_at(i)
 	if encounter:encounter.advance(self,dt)

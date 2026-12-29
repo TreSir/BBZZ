@@ -2,9 +2,9 @@ extends MeshInstance2D
 # Shader-driven death. The GPU animates one shared mesh, never a node per shard.
 const BODY=preload("res://fx/defeat.gdshader")
 const CHIPS=preload("res://fx/defeat_chips.gdshader")
-const PALETTE=["ffb448","ff5533","bf79ff","5ae6ff","ffac44","55cfff","53ebbd","b06dff","a3ef72","49cdff","fa625e","ff8725","4cffbc"]
+const PALETTE=["ffb448","ff5533","bf79ff","5ae6ff","ffac44","55cfff","53ebbd","b06dff","a3ef72","49cdff","fa625e","ff8725","4cffbc","73dfff","a7ec54","59e6ff"]
 enum { CRYSTAL, STARS, EMBER, LEAVES, SHADE }
-const STYLES=[CRYSTAL,EMBER,STARS,CRYSTAL,CRYSTAL,CRYSTAL,LEAVES,SHADE,LEAVES,CRYSTAL,EMBER,EMBER,LEAVES]
+const STYLES=[CRYSTAL,EMBER,STARS,CRYSTAL,CRYSTAL,CRYSTAL,LEAVES,SHADE,LEAVES,CRYSTAL,EMBER,EMBER,LEAVES,CRYSTAL,LEAVES,STARS]
 const COUNT=32
 static var shards:ArrayMesh
 var dissolve:=ShaderMaterial.new()
@@ -57,10 +57,10 @@ func configure(actor):
 	elif id==10:
 		for part in actor.rig.get_children():
 			if part is Polygon2D:layers.append(part)
-	heavy=id in [0,3,9]
+	heavy=id in [0,3,9,14]
 	airborne=id==2
 	# Retain only the weight shift of the original fall, before the rigid roll.
-	clip_limit=[.20,.18,.30,.22,.20,.21,.21,.27,.23,.39,.23,.21,.25][id]
+	clip_limit=[.20,.18,.30,.22,.20,.21,.21,.27,.23,.39,.23,.21,.25,.25,.21,.24][id]
 	crush=.15 if heavy else (.25 if airborne else .18)
 	material.set_shader_parameter("weight",1.52 if id==9 else 1.)
 

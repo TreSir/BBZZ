@@ -35,7 +35,7 @@ func run():
 	vp.add_child(field)
 	var frames=[0,7,13,17,21,26]
 	var save_all="--sheet" in OS.get_cmdline_user_args()
-	var units=[9,2,10,3,4,5,6,7,8,0,1,3,11,12]
+	var units=[9,2,10,3,4,5,6,7,8,0,1,3,11,12,13,14,15]
 	var compare="--compare" in OS.get_cmdline_user_args()
 	for row in units.size():
 		var id=units[row]

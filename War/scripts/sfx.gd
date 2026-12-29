@@ -24,10 +24,13 @@ const BANK={
 	"lily_bloom":[-15,820,SKILL], "glacier_quake":[-15,785,SKILL],
 	"battering":[-13,470,SKILL],
 	"panda_shot":[-12,200,FIELD], "festival":[-12,365,SKILL],
+	"frost_cast":[-16,180,FIELD],"frost_pool":[-11,405,SKILL],
+	"quill_jab":[-15,145,FIELD],"quill_burst":[-12,410,SKILL],
+	"lantern_cast":[-15,550,SKILL],"wisp_pop":[-13,290,SKILL],"wisp_shot":[-16,210,FIELD],
 	"frog_beat":[-16,195,FIELD], "drum_echo":[-11,430,SKILL],
 }
 const VARIANTS={"tick":3,"grass":3,"step":3,"blade":2,"paw":2}
-const HIT=["shield","blade","spark","slam","paw","thrust","pierce","knife","splash","tusk","bite","burst","spark"]
+const HIT=["shield","blade","spark","slam","paw","thrust","pierce","knife","splash","tusk","bite","burst","spark","frost_cast","quill_jab","wisp_shot"]
 const BATTLE=preload("res://scripts/battle.gd")
 var pools=[[],[],[],[]]
 var clips={}
@@ -135,6 +138,13 @@ func battle_event(kind,s,other,camera:float):
 	if not enabled or frozen:return
 	match kind:
 		"pay":play("pay")
+		"chill","pool_ball":at("frost_cast",s.x,camera)
+		"frost_pool":at("frost_pool",other.x,camera)
+		"thorns_burst":at("quill_burst",s.x,camera)
+		"summon_cast":at("lantern_cast",s.x,camera)
+		"summon_pop":at("wisp_pop",s.x,camera)
+		"ember":at("wisp_shot",s.x,camera)
+		"wisp_hit":at("spark",other.x,camera,-4.)
 		"shell","festival":at("panda_shot",s.x,camera)
 		"pop":at("burst",other.x,camera,-4.)
 		"beat":at("frog_beat",s.x,camera)

@@ -38,7 +38,7 @@ func test():
 		mix.play(key)
 		expect(mix.next_allowed.has(key),"play "+key)
 	mix.stop_all()
-	expect(count==57,"clip count")
+	expect(count==64,"clip count")
 	var mouse={"x":800.,"type":4,"surround":2,"ranged":false}
 	var lance={"x":800.,"type":5,"ranged":false}
 	var archer={"x":800.,"type":6,"strike":4}
@@ -50,6 +50,10 @@ func test():
 		["siege",mammoth,null,"battering"],
 		["festival",{"x":800.},lance,"panda_shot"],
 		["beat",{"x":800.},lance,"frog_beat"],
+		["chill",mouse,lance,"frost_cast"], ["frost_pool",mouse,lance,"frost_pool"],
+		["thorns_burst",mouse,null,"quill_burst"], ["hit",{"type":14,"x":800.,"ranged":false},mouse,"quill_jab"],
+		["summon_cast",mouse,lance,"lantern_cast"], ["summon_pop",mouse,null,"wisp_pop"],
+		["ember",mouse,lance,"wisp_shot"],
 		["resonate",{"x":800.},mammoth,"drum_echo"]
 	]:
 		var camera=mix.BATTLE.WORLD-mix.BATTLE.VIEW if test_case[0]=="siege" else 0.

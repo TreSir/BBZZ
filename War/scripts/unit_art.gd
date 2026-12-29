@@ -20,6 +20,25 @@ func label(x,y,msg,size=20,col=LIGHT,center=false,heavy=true,stroke=0):
 	if stroke:draw_string_outline(f,pos,msg,HORIZONTAL_ALIGNMENT_LEFT,-1,size,stroke,Color("24151b"))
 	draw_string(f,pos,msg,HORIZONTAL_ALIGNMENT_LEFT,-1,size,col)
 func art(key:String,r:Rect2,tint=Color.WHITE):
+	if key in ["skill_13","skill_14","skill_15"]:
+		var id=key.to_int()
+		var p=r.get_center()
+		var radius=minf(r.size.x,r.size.y)*.49
+		var hue=accent(id)
+		draw_circle(p+Vector2(0,2),radius,COAL)
+		draw_circle(p,radius,Color("402419"))
+		draw_circle(p,radius*.945,Color("b3773e"))
+		draw_arc(p,radius*.915,PI,TAU,32,Color("ffe5a2"),2.,true)
+		draw_circle(p,radius*.843,Color("271a1d"))
+		draw_circle(p,radius*.79,hue.darkened(.75))
+		var points=PackedVector2Array()
+		var uv=PackedVector2Array()
+		for i in 48:
+			var d=Vector2.from_angle(i*TAU/48.)
+			points.append(p+d*radius*.785)
+			uv.append(Vector2(.5,.5)+d*.47)
+		draw_colored_polygon(points,tint,uv,atlas.textures[key])
+		return
 	draw_texture_rect(atlas.textures[key],r,false,tint)
 
 func icon(i,x,y,n,mod=Color.WHITE):
@@ -31,6 +50,14 @@ func portrait_texture(id):
 
 func portrait_region(id):
 	return Rect2(Vector2.ZERO,portrait_texture(id).get_size())
+
+func portrait_back(shape,well,unit):
+	if unit<13:return
+	var base=Color(["27598b","64532d","175269"][unit-13])
+	var colors=PackedColorArray()
+	for p in shape:
+		colors.append(base.lerp(accent(unit),.45*(p.y-well.position.y)/well.size.y))
+	draw_polygon(shape,colors)
 
 func portrait_frame(r:Rect2,hot:bool,unit:int,window_height=0):
 	var large=r.size.x>120
@@ -53,13 +80,16 @@ func portrait_frame(r:Rect2,hot:bool,unit:int,window_height=0):
 	var uv=PackedVector2Array()
 	var source=portrait_texture(unit)
 	var ratio=minf(source.get_width()/well.size.x,source.get_height()/well.size.y)
+	portrait_back(poly,well,unit)
+	var center=Vector2(.5,.58) if unit==15 else Vector2(.5,.5)
+	if unit==15:ratio*=.84
 	for point in poly:
-		uv.append((source.get_size()*.5+(point-well.get_center())*ratio)/source.get_size())
+		uv.append(center+(point-well.get_center())*ratio/source.get_size())
 	draw_colored_polygon(poly,Color.WHITE,uv,source)
 	trace(well,radius*.59,Color("26150f"),2.)
 
 # Use the same colour language for the library, deployment and skill stage.
-const ACCENTS=["ffbc41","ff644a","cb91ff","80e6ff","ffb65f","61cffb","9bffc0","c780ff","98f896","76d9ff","ff8168","ff8e39","58efbd"]
+const ACCENTS=["ffbc41","ff644a","cb91ff","80e6ff","ffb65f","61cffb","9bffc0","c780ff","98f896","76d9ff","ff8168","ff8e39","58efbd","80e4ff","a6ed65","4feaff"]
 func accent(id:int):
 	return Color(ACCENTS[id%ACCENTS.size()])
 
@@ -71,6 +101,10 @@ func focus_portrait(well:Rect2,unit:int,t:float,focus:float):
 	var zoom=1.+focus*(.085+.023*sin(t*3.3+unit))
 	var ratio=minf(source.get_width()/well.size.x,source.get_height()/well.size.y)/zoom
 	var shift=Vector2(.014*sin(t*2.4),.013*cos(t*3.3+unit))*focus
+	portrait_back(shape,well,unit)
+	if unit==15:
+		ratio*=.84
+		shift.y+=.08
 	for at in shape:uv.append(Vector2(.5,.5)+shift+(at-well.get_center())*ratio/source.get_size())
 	draw_colored_polygon(shape,Color.WHITE,uv,source)
 	var hue=accent(unit)

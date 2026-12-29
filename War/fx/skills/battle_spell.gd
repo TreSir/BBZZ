@@ -13,7 +13,7 @@ var dense=false
 var crowded=false
 
 static func chest(unit):
-	return Vector2(unit.x,unit.y-Rules.UNITS[unit.type].size*(.64 if unit.type==2 else .48))
+	return Vector2(unit.x,unit.y-Rules.height(unit)*(.64 if unit.type==2 else .48))
 
 func start(a,b,duration,now,order,crystal_point:=Vector2.ZERO):
 	caster=a

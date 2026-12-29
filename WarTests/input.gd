@@ -61,11 +61,11 @@ func inspect(pos,key):
 func scroll_library():
 	var grid=game.ui.library
 	var initial=game.tower.roster.duplicate()
-	expect(grid.limit()==434,"thirteen cards scroll")
+	expect(grid.limit()==434,"sixteen cards scroll")
 	grid.scroll_to(grid.limit())
 	await process_frame
 	await RenderingServer.frame_post_draw
-	expect(grid.unit_at(Vector2(330,460))==12 and grid.unit_at(Vector2(820,235))==11,"last two recruits")
+	expect(grid.unit_at(Vector2(330,460))==12 and grid.unit_at(Vector2(820,460))==15,"last row")
 	grid.scroll_to(217.)
 	click(658,460)
 	expect(game.pending_unit==10 and game.tower.roster==initial,"choose wolf for full roster")
@@ -208,7 +208,7 @@ func test():
 	await RenderingServer.frame_post_draw
 	expect(game.screen=="prepare","choose stage from map")
 	await scroll_library()
-	var groups=[[0,3],[1,7,9,10],[2,4,5,6,11],[8,12]]
+	var groups=[[0,3,14],[1,7,9,10],[2,4,5,6,11,15],[8,12,13]]
 	for i in groups.size():
 		click(141,294+i*87)
 		expect(game.ui.library.catalog==groups[i],"tactical filter %d"%i)

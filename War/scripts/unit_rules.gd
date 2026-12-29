@@ -9,7 +9,8 @@ const TAG_NAMES={
 	"flanker":"突袭","caster":"施法","aoe":"群攻","large":"大型",
 	"evolution":"进化","swarm":"集群","pike":"反大型","volley":"连射",
 	"healer":"群体治疗","siege":"攻城","hunter":"收割","restore":"击杀回血",
-	"ricochet":"跳弹","echo":"借招"
+	"ricochet":"跳弹","echo":"借招",
+	"frost":"霜控","thorns":"反刺","anti_heal":"禁疗","summon":"召唤","wisp":"召唤物"
 }
 static var MATRIX=table("matchups")
 static var PERKS=table("traits")
@@ -43,7 +44,15 @@ static func validate():
 		if not positive(PERKS,key,key in ["evolve_kills","evolve_health","swarm_cap"]):errors.append("traits."+key)
 	for key in ["festival_range","festival_radius","festival_power","festival_targets","echo_range","echo_window","echo_power","echo_cap"]:
 		if not positive(PERKS,key,key=="festival_targets"):errors.append("traits."+key)
-	if BASE.size()!=13 or ECONOMY.size()!=BASE.size():errors.append("units/economy count")
+	for key in ["frost_radius","frost_duration","frost_vuln","toxic_duration","thorns_cd","thorns_trigger_range","thorns_radius","thorns_power","thorns_stun","thorns_push","summon_cd","summon_first_delay","summon_life","summon_fade_on_owner_death","summon_base","summon_rate","summon_speed","summon_reach","summon_wind","summon_size","summon_pop_radius","summon_pop_power"]:
+		if not positive(PERKS,key):errors.append("traits."+key)
+	for key in ["frost_cap","summon_cap","team_summon_cap","summon_hp","summon_siege","summon_pop_targets"]:
+		if not positive(PERKS,key,true):errors.append("traits."+key)
+	for key in ["frost_slow","toxic_cut"]:
+		if not positive(PERKS,key) or PERKS[key]>=1.:errors.append("traits."+key)
+	for key in ["summon_evolution_credit","summon_kill_heal"]:
+		if not PERKS.get(key) is bool:errors.append("traits."+key)
+	if BASE.size()!=16 or ECONOMY.size()!=BASE.size():errors.append("units/economy count")
 	for i in BASE.size():
 		var k=str(i)
 		if not BASE.get(k) is Dictionary or not ECONOMY.get(k) is Dictionary:

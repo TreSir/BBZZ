@@ -194,7 +194,13 @@ func button(id,r,msg,_base,_edge,_text_color=LIGHT,sz=21):
 func face(i,x,y,w,h):
 	var region=portrait_region(i)
 	var crop=Vector2(region.size.x,minf(region.size.y,region.size.x*h/w))
-	draw_texture_rect_region(portrait_texture(i),Rect2(x,y,w,h),Rect2(region.get_center()-crop*.5,crop))
+	var center=region.get_center()
+	if i==15:
+		center.y+=region.size.y*.08
+		crop*=.84
+	var well=Rect2(x,y,w,h)
+	if i>=13:portrait_back(corners(well,1.),well,i)
+	draw_texture_rect_region(portrait_texture(i),well,Rect2(center-crop*.5,crop))
 
 func primary(key,r,msg):
 	var face_rect=sprite_button(key,"gold",r)
@@ -559,11 +565,13 @@ func stat_cell(p:Vector2,key,title,value,color=LIGHT):
 	draw_string(bold,p+Vector2(106,0),str(value),HORIZONTAL_ALIGNMENT_RIGHT,114,18,color)
 
 func unit_info(k,unit,x,y):
-	var d=Rules.UNITS[k]
+	var wisp=unit and unit.summoned
+	var d=Rules.WISP if wisp else Rules.UNITS[k]
 	var frame=Rect2(x,y,INFO_SIZE.x,INFO_SIZE.y)
 	plate(frame,LEATHER,19.,4.)
 	recess(frame.grow(-8),12.)
-	portrait_frame(Rect2(x+24,y+18,72,72),false,k)
+	if wisp:draw_texture_rect(preload("res://art/characters/15_萤灯灵猫/晶光小偶.png"),Rect2(x+15,y+26,89,56),false)
+	else:portrait_frame(Rect2(x+24,y+18,72,72),false,k)
 	var evolved=unit and unit.evo
 	var title="狂暴雪怪" if evolved else d.name
 	if unit and b.encounter and unit==b.encounter.unit:title=b.encounter.title
@@ -594,13 +602,18 @@ func unit_info(k,unit,x,y):
 	stat_cell(left+row,"health","生命",hp_text)
 	stat_cell(right+row,"population","占用人口",d.food)
 	var damage=[]
-	for armor in Rules.Units.ARMOR:damage.append(roundi(Rules.Units.against(k,armor)*power))
+	for armor in Rules.Units.ARMOR:
+		var value=Rules.Units.PERKS.summon_base*Rules.Units.MATRIX.magic[armor] if wisp else Rules.Units.against(k,armor)
+		damage.append(roundi(value*power))
 	stat_cell(left+row*2,"attack","轻中重","%d/%d/%d"%damage)
 	stat_cell(right+row*2,"interval","攻击间隔","%.2f 秒"%interval)
 	var throwing=k==4 and unit and unit.throwing and unit.action>0.
 	stat_cell(left+row*3,"range","投掷射程" if throwing else "射程",int(Rules.Units.PERKS.snow_reach) if throwing else d.reach)
-	stat_cell(right+row*3,"speed","移速",roundi(d.speed*speed*(unit.speed_factor if unit else 1.)))
+	var slow=1.-Rules.Units.PERKS.frost_slow*minf(unit.control_factor,1.) if unit and unit.chilled else 1.
+	stat_cell(right+row*3,"speed","霜冻移速" if slow<1. else "移速",roundi(d.speed*speed*slow*(unit.speed_factor if unit else 1.)))
 	var traits=Rules.Units.traits_for(d)
+	if unit and unit.chilled:traits.append("易伤")
+	if unit and unit.toxic_until>b.elapsed:traits.append("毒蚀")
 	var step=minf(105.,490./traits.size())
 	for i in traits.size():
 		var tx=x+19+i*step
@@ -612,7 +625,10 @@ func unit_info(k,unit,x,y):
 	if unit:
 		if unit.guarding():skill+="  ·  举盾 %.1f 秒"%maxf(.1,Rules.Units.PERKS.guard_duration-unit.age+unit.guard_started)
 		elif throwing:skill+="  ·  投掷中"
-		elif k in [Rules.PANDA,Rules.DRUMMER]:
+		elif wisp:skill="碎晶  ·  %.1f 秒"%maxf(0.,(unit.expires-b.ticks)*Rules.STEP)
+		elif k==Rules.LYNX:skill+="  ·  小偶 %d/%d"%[unit.wisps,Rules.Units.PERKS.summon_cap]
+		elif k==Rules.PORCUPINE:skill+="  ·  "+("就绪" if unit.thorn_ready<=b.ticks else "%.1f 秒"%((unit.thorn_ready-b.ticks)*Rules.STEP))
+		elif k in [Rules.PANDA,Rules.DRUMMER,Rules.PENGUIN]:
 			skill+="  ·  "+("蓄力中" if unit.special_attack and unit.pending else "还差 %d 击"%(3-unit.strike%3))
 		elif k==9 and unit.rank_scale==1.:
 			if unit.rush_time>=0.:skill+="  ·  冲阵中"

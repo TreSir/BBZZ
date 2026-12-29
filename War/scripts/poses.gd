@@ -35,6 +35,9 @@ const COMPANY={
 	9:{"folder":"09_冰川巨象","cell":Vector2i(320,232),"origin":Vector2(148,201),"scale":0.26,"stride":320.,"idle":3.2},
 	11:{"folder":"11_赤焰炮狸","cell":Vector2i(256,192),"origin":Vector2(125,151),"scale":0.19,"stride":360.,"idle":2.4},
 	12:{"folder":"12_青鼓蛙师","cell":Vector2i(224,176),"origin":Vector2(112,141),"scale":0.17,"stride":420.,"idle":2.18},
+	13:{"folder":"13_凝霜企鹅","cell":Vector2i(224,176),"origin":Vector2(104,140),"scale":0.18,"stride":340.,"idle":2.28},
+	14:{"folder":"14_棘刺豪猪","cell":Vector2i(272,208),"origin":Vector2(126,166),"scale":0.19,"stride":355.,"idle":2.4},
+	15:{"folder":"15_萤灯灵猫","cell":Vector2i(256,208),"origin":Vector2(117,168),"scale":0.18,"stride":603.,"idle":2.8},
 }
 
 static func columns(id:int)->int:

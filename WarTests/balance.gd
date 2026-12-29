@@ -9,7 +9,10 @@ const SQUADS=[
 	{"name":"攻城","order":[9,5,6,6]},
 	{"name":"盾炮","order":[0,0,11,11,8]},
 	{"name":"鼓法","order":[0,0,2,2,12]},
-	{"name":"花火鼓阵","order":[0,5,11,12,2]}
+	{"name":"花火鼓阵","order":[0,5,11,12,2]},
+	{"name":"霜火","order":[0,13,11,3,11]},
+	{"name":"棘灯","order":[14,15,14,15,13]},
+	{"name":"弓阵","order":[0,6,6,6,8]}
 ]
 var repeats=3
 var first_seed=701
@@ -148,15 +151,16 @@ func duel(mode,left,right,seed_value):
 		if b.won>=0:
 			winner=b.won
 			break
-		if (not multi or b.elapsed>=150.) and (b.team[0].is_empty() or b.team[1].is_empty()) and b.bolts.is_empty() and b.cannons.is_empty() and b.fuses.is_empty():
-			if b.team[0].size()!=b.team[1].size():winner=int(b.team[0].is_empty())
+		if (not multi or b.elapsed>=150.) and (b.team[0].size()==b.wisp_count[0] or b.team[1].size()==b.wisp_count[1]) and b.bolts.is_empty() and b.cannons.is_empty() and b.fuses.is_empty():
+			if b.team[0].size()-b.wisp_count[0]!=b.team[1].size()-b.wisp_count[1]:winner=int(b.team[0].size()==b.wisp_count[0])
 			break
 	if b.ticks>=limit*30 and b.won<0 and b.towers[0]!=b.towers[1]:winner=int(b.towers[1]>b.towers[0])
 	var hp=[0.,0.]
 	for side in 2:
-		for u in b.team[side]:hp[side]+=u.hp
+		for u in b.team[side]:
+			if not u.summoned:hp[side]+=u.hp
 	end_health=roundi(hp[0])-roundi(hp[1])
-	var values=[mode,seed_value,left.name,right.name,["左","右","平"][winner],snappedf(b.elapsed,.1),b.towers[0],b.towers[1],b.team[0].size(),b.team[1].size(),roundi(hp[0]),roundi(hp[1]),b.income[0],b.income[1],spent[0],spent[1],casts[0],casts[1]]
+	var values=[mode,seed_value,left.name,right.name,["左","右","平"][winner],snappedf(b.elapsed,.1),b.towers[0],b.towers[1],b.team[0].size()-b.wisp_count[0],b.team[1].size()-b.wisp_count[1],roundi(hp[0]),roundi(hp[1]),b.income[0],b.income[1],spent[0],spent[1],casts[0],casts[1]]
 	log_file.store_csv_line(PackedStringArray(values.map(func(v):return str(v))))
 	total+=1
 	return winner

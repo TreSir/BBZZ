@@ -15,4 +15,7 @@ const SETS=[
 	preload("res://art/characters/10_幽牙猎狼/资源.tres"),
 	preload("res://art/characters/11_赤焰炮狸/资源.tres"),
 	preload("res://art/characters/12_青鼓蛙师/资源.tres"),
+	preload("res://art/characters/13_凝霜企鹅/资源.tres"),
+	preload("res://art/characters/14_棘刺豪猪/资源.tres"),
+	preload("res://art/characters/15_萤灯灵猫/资源.tres"),
 ]

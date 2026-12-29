@@ -21,6 +21,8 @@ const TECH_ATLAS={
 var tech_active=false
 var crest:ColorRect
 var ghost:Sprite2D
+var ailments:=-1
+const WISP_ART=preload("res://art/characters/15_萤灯灵猫/晶光小偶.png")
 var ghost_at:float
 var s:RULES.Soldier
 var body=Node2D.new()
@@ -106,6 +108,23 @@ func status(dt:float):
 	var opacity=1. if inspected else alpha
 	if not is_equal_approx(bar.self_modulate.a,opacity):bar.self_modulate.a=opacity
 
+# Special reactions run independently from normal attack cadence.
+func reaction(t:float)->int:
+	var duration=.46 if s.type==RULES.PORCUPINE else .66
+	if t>=duration:return -1
+	return Poses.sample(Poses.SPECIAL,Poses.END,t/duration)
+
+func float_wisp(subtick:float):
+	var t=s.age+subtick
+	var phase=t*6.+s.id*1.61
+	var launch=clampf(t/.32,0.,1.)
+	var dive=sin(PI*clampf(1.-(s.action-subtick)/(.4),0.,1.)) if s.action>0. else 0.
+	art.position=Vector2(12.*dive,-25.-5.*sin(phase)-17.*sin(PI*launch)+7.*dive)
+	art.rotation=.1*cos(phase)+.24*dive
+	art.scale=Vector2.ONE*(h*1.18/art.texture.get_width())*(.22+.78*smoothstep(.0,.63,launch))
+	art.modulate.a=.46+.36*sin(phase*4.) if s.orphaned else 1.
+	shadow.visible=false
+
 func present(alpha:float):
 	var goal=Vector2(s.x,s.y)
 	var at:Vector2=s.previous.lerp(goal,alpha) if s.previous.distance_squared_to(goal)<4096. else goal
@@ -113,6 +132,9 @@ func present(alpha:float):
 	# Keep crowd feet on the same interpolated ground as the sprite. Advance
 	# the wind-up between ticks, without showing a hit before simulation impact.
 	if recoil>0. and not falling:settle_impact(damage_age+alpha*RULES.STEP)
+	if s.summoned:
+		float_wisp(alpha*RULES.STEP)
+		return
 	if not falling and not rig and s.stun<=0. and transform_time<=0.:
 		if s.rush_time>=0.:
 			show_frame(rush_frame(s.rush_time+alpha*RULES.STEP))
@@ -123,6 +145,9 @@ func present(alpha:float):
 			show_frame(attack_pose(phase))
 		elif s.walk and flinch<=0. and not (s.type==8 and s.prayer>2.42):
 			show_frame(walk_frame(lerpf(s.previous_step,s.step,alpha)))
+	if not falling and s.age-s.tech_started<.66:
+		var pose=reaction(s.age-s.tech_started+alpha*RULES.STEP)
+		if pose>=0:show_frame(pose)
 	if rage_fx and rage_fx.visible:rage_fx.follow_pose(self)
 	if dash_fx and dash_fx.visible:dash_fx.present(self,s.age+alpha*RULES.STEP)
 	if not falling and s.type in [0,9]:sample_crest(alpha*RULES.STEP)
@@ -192,7 +217,7 @@ func setup(unit):
 	incoming=-s.dir
 	marker=Color("ff514b") if s.team else Color("27aaff")
 	z_index=100+int(s.y)*2
-	h=RULES.UNITS[s.type].size
+	h=RULES.Units.PERKS.summon_size if s.summoned else RULES.UNITS[s.type].size
 	fall_time=.96 if s.type==9 else (.88 if s.type in [0,3] else .78)
 	add_child(body)
 	add_child(bar)
@@ -203,7 +228,10 @@ func setup(unit):
 	art.material=material_for(false)
 	art.light_mask=2
 	var pack=Characters.SETS[s.type]
-	if s.type in [2,10]:
+	if s.summoned:
+		art.texture=WISP_ART
+		art.material.set_shader_parameter("spirit",1.)
+	elif s.type in [2,10]:
 		rig=pack.model.instantiate()
 		body.add_child(rig)
 		rig.scale=Vector2.ONE*h/(OWL.HEIGHT if s.type==2 else WOLF_HEIGHT)
@@ -328,6 +356,7 @@ func reuse(unit):
 	last_hp=-1.
 	time=0.
 	last_flash=-1.
+	ailments=-1
 	last_feet=Vector3.INF
 	for m in materials:
 		m.set_shader_parameter("fire",0.)
@@ -505,12 +534,22 @@ func sync(dt,boosted):
 	if last_feet!=feet:
 		for m in materials:m.set_shader_parameter("feet",feet)
 		last_feet=feet
-	if rig:update_rig(dt,attack)
+	var status_bits=int(s.chilled)+2*int(s.toxic_until>0.)
+	if status_bits!=ailments:
+		ailments=status_bits
+		for m in materials:
+			m.set_shader_parameter("chilled",float(s.chilled))
+			m.set_shader_parameter("venom",float(s.toxic_until>0.))
+	if s.summoned:
+		body.scale=Vector2(s.dir,1.)
+		float_wisp(0.)
+	elif rig:update_rig(dt,attack)
 	else:
 		# Foot placement, weight transfer and the weapon arc are already in the rig.
 		var facing:=Vector2(s.dir,1.)*grow
 		if body.scale!=facing:body.scale=facing
-		var pose=combat_frame(dt,attack)
+		var pose=reaction(s.age-s.tech_started) if s.age-s.tech_started<.66 else -1
+		if pose<0:pose=combat_frame(dt,attack)
 		if dashing and s.action<=0. and not s.pending:dashing=false
 		show_frame(pose)
 		if s.type in [0,9]:sample_crest(0.)

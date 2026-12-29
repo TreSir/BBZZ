@@ -6,6 +6,7 @@ extends RefCounted
 # contention across pooled instances. Safe for pause, slow-mo, 2x, and scrubbing.
 
 const SHADERS = {
+	"porcupine": preload("res://fx/skills/porcupine.gdshader"),
 	"ice_rush": preload("res://fx/skills/yeti/ice_rush.gdshader"),
 	"ice_chips": preload("res://fx/skills/yeti/ice_chips.gdshader"),
 	"ice_lens": preload("res://fx/skills/yeti/ice_lens.gdshader"),

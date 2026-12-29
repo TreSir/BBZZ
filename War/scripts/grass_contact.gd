@@ -55,7 +55,7 @@ func advance(b,clock):
 			if not s.dead and s.type==2:brush(s)
 	for line in b.team:
 		for s:Rules.Soldier in line:
-			if not s.dead and s.type!=2:brush(s)
+			if not s.dead and not s.summoned and s.type!=2:brush(s)
 	for i in range(waves.size()-1,-1,-1):
 		var w=waves[i]
 		var t=clampf((now-w.z)/.29,0.,1.)
