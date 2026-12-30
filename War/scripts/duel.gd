@@ -2,7 +2,7 @@ extends RefCounted
 # Room lifecycle and lockstep are independent of discovery and TCP framing.
 const Battle=preload("res://scripts/battle.gd")
 const Link=preload("res://scripts/lan_link.gd")
-const VERSION="BBZZ-1"
+const VERSION="BBZZ-2"
 var link=Link.new()
 var phase="off"
 var side=0
@@ -272,6 +272,7 @@ func valid_order(move:String,t:int):
 	var x=args[1].to_int()
 	var y=args[2].to_int()
 	match args[0]:
+		"test":return x>=0 and x<Battle.TestAction.size() and y==-1
 		"up":return true
 		"down":return x in rosters[t]
 		"cast":return (x==-1 and y==-1) or (x>=0 and x<=Battle.WORLD and y>=Battle.TOP and y<=Battle.BOTTOM)

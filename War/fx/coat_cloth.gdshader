@@ -5,8 +5,8 @@ uniform vec3 feet = vec3(0.,0.,80.);
 varying vec2 world;
 uniform float fire=0.;
 uniform float ice=0.;
+#include "res://fx/impact.gdshaderinc"
 uniform float flash=0.;
-uniform float chilled=0.;
 uniform float boost=0.;
 uniform float tint=0.;
 uniform float crowd=0.;
@@ -108,9 +108,8 @@ void fragment(){
 	vec3 cold = mix(vec3(.025,.11,.42),vec3(.15,.85,1.),smoothstep(.14,.66,m));
 	cold = mix(cold,vec3(.9,1.,1.),smoothstep(.74,1.,m));
 	c = mix(c,cold,ice*.9);
-	c = mix(c,vec3(.3,.79,1.),chilled*.51);
 	c += vec3(.112,.062,.004)*boost*(.8+.2*f);
-	float depth = (feet.y-world.y)/feet.z;
-	float streak = 1.-smoothstep(.0,.38,abs(depth-(1.-flash)*1.24));
-	COLOR.rgb = mix(c,vec3(1.,.945,.80),clamp(flash,0.,1.)*(.27+.43*streak)*(1.-.39*crowd)*(.48+.52*m));
+	float depth=(feet.y-world.y)/feet.z;
+	float rim=1.-min(upper.a,lower.a);
+	COLOR.rgb=impact_color(c,m,depth,rim,flash,crowd,battle_clock);
 }

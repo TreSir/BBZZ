@@ -4,9 +4,8 @@ uniform vec3 feet = vec3(0.,0.,80.);
 varying vec2 world;
 uniform float fire=0.;
 uniform float ice=0.;
+#include "res://fx/impact.gdshaderinc"
 uniform float flash=0.;
-uniform float chilled=0.;
-uniform float venom=0.;
 uniform float boost=0.;
 uniform float tint=0.;
 uniform float crowd=0.;
@@ -77,14 +76,8 @@ void fragment(){
 	vec3 cold=mix(vec3(.025,.11,.42),vec3(.15,.85,1.),smoothstep(.14,.66,m));
 	cold=mix(cold,vec3(.9,1.,1.),smoothstep(.74,1.,m));
 	c=mix(c,cold,ice*.9);
-	c=mix(c,vec3(.3,.79,1.),chilled*(.06+.27*smoothstep(.0,.55,1.-(feet.y-world.y)/feet.z)));
-	if(venom>0.){
-		float pulse=0.5+0.5*sin(7.*battle_clock+world.y*.12);
-		c=mix(c, mix(vec3(.53,.12,.72),vec3(.59,1.,.33),pulse), (.12+.44*(1.-upper.a))*venom);
-	}
-	c+=vec3(.112,.062,.004)*boost*(.8+.2*f);
-	// Brief travelling highlight, leaving the ink silhouette legible.
+	c += vec3(.112,.062,.004)*boost*(.8+.2*f);
 	float depth=(feet.y-world.y)/feet.z;
-	float streak=1.-smoothstep(.0,.38,abs(depth-(1.-flash)*1.24));
-	COLOR.rgb=mix(c,vec3(1.,.945,.80),clamp(flash,0.,1.)*(.27+.43*streak)*(1.-.39*crowd)*(.48+.52*m));
+	float rim=1.-min(upper.a,lower.a);
+	COLOR.rgb=impact_color(c,m,depth,rim,flash,crowd,battle_clock);
 }

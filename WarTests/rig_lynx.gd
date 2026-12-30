@@ -55,7 +55,8 @@ func build():
 		weights[1].append(w*(1.-right))
 		weights[2].append(w*right)
 	for i in 3:mask.set_bone_weights(i,weights[i])
-	part("Chain",[492,732,740,1249],[618,760],.435,[100.,-239.],8,[["Lamp",618,956,Vector2.DOWN,40.]])
+	part("Chain",[492,732,740,1249],[618,760],.435,[100.,-239.],8,[
+		["Link",618,856,Vector2.DOWN,21.],["Lamp",618,950,Vector2.DOWN,21.]])
 	# The chain is narrower than the lantern. Pinch its upper UV window so
 	# neither of the adjacent feet can appear when the chain swings out.
 	var links=actor.get_node("ChainArt")
@@ -68,6 +69,14 @@ func build():
 		verts[i]=rest.Chain+(p-Vector2(618.,760.))*.435
 	links.uv=atlas
 	links.polygon=verts
+	var chain_weights=[PackedFloat32Array(),PackedFloat32Array(),PackedFloat32Array()]
+	for v in atlas:
+		var link=smoothstep(832.,879.,v.y)
+		var lamp=smoothstep(924.,964.,v.y)
+		chain_weights[0].append(1.-link)
+		chain_weights[1].append(link-lamp)
+		chain_weights[2].append(lamp)
+	for i in 3:links.set_bone_weights(i,chain_weights[i])
 	for panel in [mask,links]:
 		panel.material=ShaderMaterial.new()
 		panel.material.shader=Gem
@@ -110,9 +119,9 @@ func perform(clip,t):
 	var hit=pulse(t,0.,.19,.28,.86) if clip=="hurt" or prone else 0.
 	var down=smoothstep(.14,.75,t) if prone else 0.
 	var skid=sin(t*PI) if prone else 0.
-	var shift=Vector2(4.*breath-7.*trot-27.*charge+42.*launch-6.*settle-27.*hit-24.*down,
-		5.*breath-14.*step+18.*charge-73.*lift+12.*settle+10.*hit+110.*down)
-	var pitch=1.2*breath-3.6*trot+4.*charge-10.*lift+1.8*launch+3.*settle-7.*hit+7.*skid
+	var shift=Vector2(4.*breath-7.*trot-23.*charge+13.*launch-8.*settle-27.*hit-24.*down,
+		5.*breath-14.*step+9.*charge-47.*lift-24.*launch+8.*settle+10.*hit+110.*down)
+	var pitch=1.2*breath-3.6*trot+3.*charge-6.*lift-8.*launch+4.*settle-7.*hit+7.*skid
 	var body=Transform2D(deg_to_rad(pitch),rest.Spine+shift)
 	var at=func(k):return body*(rest[k]-rest.Spine)
 	pose.Spine=body
@@ -120,17 +129,33 @@ func perform(clip,t):
 	var bob=-8.*breath+9.*look+21.*trot-12.*step-12.*charge+19.*launch-43.*down+18.*hit
 	pose.Bob=Transform2D(deg_to_rad(bob),at.call("Bob")+Vector2(0.,7.*trot-2.*breath-13.*skid))
 	bend("Curl",Vector2.ZERO,6.*breath-15.*step+13.*settle-8.*look)
-	var tilt=-1.8*breath-5.*look+2.*trot+7.*charge-12.*lift-5.*launch+5.*settle-8.*hit+17.*down
+	var tilt=-1.8*breath-5.*look+2.*trot+8.*charge-5.*lift-12.*launch+7.*settle-8.*hit+17.*down
 	pose.Mask=Transform2D(deg_to_rad(tilt),at.call("Mask")+Vector2(8.*look+6.*launch,5.*step-11.*look+8.*down))
 	var ear=2.*breath+5.*step-17.*charge-11.*hit+6.*launch-7.*settle-19.*down
 	bend("NearEar",Vector2.ZERO,ear-(12.*pulse(t,.64,.661,.68,.73) if idle else 0.))
 	bend("FarEar",Vector2.ZERO,ear+(9.*pulse(t,.67,.695,.71,.78) if idle else 0.))
-	# Chain and lantern decouple at a second pivot. Pull the lantern away
-	# from the raised paw on a cast, leave it lagging behind on recoil.
-	var sway=-36.+6.*breath+4.*look+9.*trot+3.*step+18.*charge-34.*launch-6.*settle-12.*hit-43.*down
-	pose.Chain=Transform2D(deg_to_rad(sway),at.call("Chain"))
-	var bottom=-5.+3.*breath+6.*step-5.*charge-14.*launch+11.*settle-62.*down
-	bend("Lamp",Vector2.ZERO,bottom-sway)
+	# Angles are in world space. Each link follows the collar a fraction
+	# later, then the heavy glass swings through vertical on the return.
+	var a=t if attack or cast else 0.
+	var pendulum=loop*(2. if idle else 1.)
+	var amplitude=12. if idle else (23. if walk else 0.)
+	var pull=pulse(a,.0,.20,.22,.395)
+	var snap=pulse(a,.225,.44,.485,.715)
+	var sling=pulse(a,.29,.49,.525,.765)
+	var weight=pulse(a,.336,.52,.565,.804)
+	var back=pulse(a,.55,.755,.78,.921)
+	var catch_up=pulse(a,.735,.88,.9,1.)
+	var root_angle=-23.+amplitude*sin(pendulum)+4.*look+32.*pull-69.*snap+29.*back-14.*catch_up-17.*hit-54.*down
+	var lower=-18.+amplitude*sin(pendulum-.39)+5.*step+29.*pull-70.*sling+22.*back-8.*catch_up-12.*hit-57.*down
+	var glass=-8.+amplitude*.81*sin(pendulum-.78)+7.*step+22.*pull-65.*weight+17.*back-57.*down
+	if cast:
+		root_angle+=12.*snap
+		lower+=24.*sling
+		glass+=47.*weight
+	var anchor=at.call("Chain")
+	var mid=anchor+Vector2.DOWN.rotated(deg_to_rad(root_angle))*41.76
+	var end=mid+Vector2.DOWN.rotated(deg_to_rad(lower))*40.89
+	chain("Chain","Link","Lamp",anchor,mid,end,glass)
 	for k in feet:
 		var hind=k.ends_with("Hind")
 		var far=k.begins_with("Far")

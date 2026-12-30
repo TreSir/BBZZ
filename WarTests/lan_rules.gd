@@ -15,6 +15,7 @@ func _initialize():
 	expect(not d.valid_order("down,4,-1",1),"other army")
 	expect(not d.valid_order("cast,1,0",0),"off-field cast")
 	expect(not d.valid_order("add,1,0",0),"unknown command")
+	expect(d.valid_order("test,0,-1",1) and not d.valid_order("test,6,-1",1) and not d.valid_order("test,1,0",1),"test bounds and sender")
 	expect(not d.link.local("8.8.8.8") and not d.link.local("localhost") and d.link.local("192.168.1.8"),"address filter")
 	var games=[Battle.new(),Battle.new()]
 	for side in 2:
@@ -47,5 +48,22 @@ func _initialize():
 			b.advance()
 		if i%30==0:expect(Duel.fingerprint(games[0])==Duel.fingerprint(games[1]),"lockstep "+str(i))
 	expect(games[0].wave>=2,"payday")
+	for side in 2:
+		var b=Battle.new()
+		b.configure_duel(side,d.rosters,d.leaders,721)
+		b.start()
+		b.duel_order(side,"down",d.rosters[side][0])
+		var soldier=b.team[side][0]
+		soldier.hp=1.
+		b.towers=[1,1]
+		b.shout=[7.,7.]
+		b.left=[2,2]
+		b.gold=[0,0]
+		for action in Battle.TestAction.size():
+			expect(b.duel_order(side,"test",action),"test action")
+		expect(b.gold[side]==1000+b.income[side] and b.gold[1-side]==0,"own gold")
+		expect(b.towers[side]==b.BASE and b.towers[1-side]==1,"own crystal")
+		expect(b.shout[side]==0. and b.shout[1-side]==7.,"own cooldown")
+		expect(b.left[side]==b.FOOD and b.left[1-side]==2 and soldier.hp==soldier.cap,"own troops")
 	print("LAN rules errors ",errors)
 	quit(errors)

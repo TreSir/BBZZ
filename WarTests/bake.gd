@@ -42,10 +42,17 @@ func run():
 			clips.append("siege")
 			starts.append(Poses.SIEGE_END)
 		var valid=true
+		var sockets={}
 		for i in clips.size():
 			var clip=clips[i]
 			var count=starts[i+1]-starts[i]
 			var bounds=Rect2i()
+			# Store the weapon centre alongside each baked frame, in the same
+			# 600-unit space as the rig. FX can follow it without live bones.
+			var socket:Node2D
+			if actor in ["13","15"] and clip in ["attack","special"]:
+				socket=source.get_node("Skeleton2D/Orb" if actor=="13" else "Skeleton2D/Chain/Lamp")
+				sockets[clip]=Curve2D.new()
 			if not player.has_animation(clip):
 				push_error("Missing animation "+actor+" "+clip)
 				quit(1)
@@ -56,6 +63,9 @@ func run():
 				var index=starts[i]+frame
 				player.seek(frame*player.current_animation_length/count,true)
 				await RenderingServer.frame_post_draw
+				if socket:
+					var offset=Vector2.ZERO if actor=="13" else Vector2(0.,68.)
+					sockets[clip].add_point(source.to_local(socket.to_global(offset)))
 				var img=viewport.get_texture().get_image()
 				img.convert(Image.FORMAT_RGBA8)
 				if quality>1:
@@ -72,6 +82,10 @@ func run():
 			failed=true
 			source.free()
 			continue
+		for clip in sockets:
+			if ResourceSaver.save(sockets[clip],folder+clip+"_socket.tres")!=OK:
+				quit(1)
+				return
 		sheet.fix_alpha_edges()
 		if sheet.save_png(ProjectSettings.globalize_path(folder+"动作帧.png"))!=OK:
 			quit(1)

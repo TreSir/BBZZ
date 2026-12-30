@@ -14,6 +14,7 @@ var perf_mode=false
 var pending_save=-1
 var pending_unit=-1
 var show_fps=false
+var show_damage=true
 var shake=true
 var stomp_time=-1.
 var strike_time=-1.
@@ -317,6 +318,8 @@ func load_audio():
 	var cfg=ConfigFile.new()
 	if cfg.load(audio_path)==OK:
 		ui.modes.select_theme(int(cfg.get_value("display","mode_theme",1)))
+		show_damage=bool(cfg.get_value("display","damage",true))
+		show_fps=bool(cfg.get_value("display","fps",false))
 		shake=bool(cfg.get_value("display","shake",true))
 		land.set_ambience(bool(cfg.get_value("display","ambience",true)))
 		volume=clampi(int(cfg.get_value("audio","volume",100)),1,100)
@@ -328,6 +331,8 @@ func load_audio():
 func save_audio():
 	var cfg=ConfigFile.new()
 	cfg.set_value("display","mode_theme",ui.modes.theme_id)
+	cfg.set_value("display","damage",show_damage)
+	cfg.set_value("display","fps",show_fps)
 	cfg.set_value("display","shake",shake)
 	cfg.set_value("display","ambience",land.ambience)
 	cfg.set_value("audio","volume",volume)
@@ -384,12 +389,17 @@ func settings_input(e):
 				drag=control
 				adjust_volume(e.position.x)
 			"mute","music_mute":handle(control)
-			"shake","ambience":
-				if control=="shake":
-					shake=not shake
-					stomp_time=-1.
-					show_camera(cam_display)
-				else:land.set_ambience(not land.ambience)
+			"shake","ambience","damage","fps":
+				match control:
+					"shake":
+						shake=not shake
+						stomp_time=-1.
+						strike_time=-1.
+						show_camera(cam_display)
+					"ambience":land.set_ambience(not land.ambience)
+					"damage":show_damage=not show_damage
+					"fps":show_fps=not show_fps
+				ui.queue_redraw()
 				save_audio()
 				sound("click")
 			"close_settings","done":
@@ -727,6 +737,7 @@ func _dispatch_input(e):
 	if transition.active:return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F3:
 		show_fps=not show_fps
+		save_audio()
 		ui.queue_redraw()
 		return
 	if settings_open:
@@ -742,7 +753,7 @@ func _dispatch_input(e):
 				if not duel.link.local(duel.digits):duel.digits=""
 			elif e.unicode>=46 and e.unicode<=57 and e.unicode!=47:handle("digit_"+String.chr(e.unicode))
 		return
-	if screen=="battle" and not duel.in_room and ui.test_bar.consume(self,e):return
+	if screen=="battle" and ui.test_bar.consume(self,e):return
 	if aiming and aim_input(e):return
 	if screen=="world" and ui.world.consume(ui,e):return
 	if screen=="stages" and ui.expedition.consume(ui,e):return
@@ -834,6 +845,12 @@ func _dispatch_input(e):
 
 func on_combat_event(kind,_source,_target,value):
 	match kind:
+		"damage":
+			sfx.contact(_source,_target,value,cam_display)
+			if sprites.has(_target.id):
+				sprites[_target.id].take_impact(_source,value)
+		"test_action":
+			if _source==b.local_side:ui.test_bar.applied(self,_target,value)
 		"pickup":note("截获军资  +%d 金  ·  本局已获 %d 金"%[value,b.loot_gold])
 		"phase":note("象王狂暴！震击范围扩大，间隔缩短")
 		"commander_down":note("象王倒下！敌方水晶解除护封，耐久 -%d"%value if value>0 else "神射手已被击败，箭雨停止")
@@ -857,7 +874,7 @@ func on_event(kind,s,other,value):
 			all_actors.erase(actor)
 			recycle(actor)
 		"summon_cast":
-			warband.add(kind,Vector2(s.x,s.y),Vector2(other.x,other.y),s.dir,.66,0,0.)
+			warband.add(kind,Vector2(s.x,s.y),Vector2(other.x,other.y),s.dir,.66,0,0.,null,0.,0,s)
 		"thorns_burst":
 			var at=Vector2(s.x,s.y)
 			warband.add(kind,at,at,s.dir,.62,0,0.)
@@ -877,7 +894,6 @@ func on_event(kind,s,other,value):
 				toast_limit=seconds+4.
 		"hit":
 			if shake and value>=50 and s.type in [3,9] and seconds-strike_time>.54 and absf(other.x-cam_display-800.)<760.:strike_time=seconds
-			if sprites.has(other.id):sprites[other.id].incoming=signf(other.x-s.x) if s.x!=other.x else -other.dir
 			if s.type==1 and sprites.has(s.id) and sprites[s.id].dash_fx and sprites[s.id].dash_fx.visible and sprites[s.id].dashing:
 				sprites[s.id].dash_fx.landed(s,other,Battle.height(other))
 			elif s.type==2:land_spell(s,other)
@@ -905,10 +921,12 @@ func on_event(kind,s,other,value):
 		"shell","festival","beat","echo","chill","pool_ball","ember":
 			var aim=Vector2.ZERO if other else land.towers[1-s.team].aim(3.+seconds+value,s.id)
 			var h=Battle.height(other) if other and kind!="pool_ball" else 0.
-			warband.add(kind,Vector2(s.x,s.y),aim,s.dir,value,0,h,other)
+			warband.add(kind,Vector2(s.x,s.y),aim,s.dir,value,0,h,other,0.,0,s)
 			if kind=="echo" and sprites.has(s.id):sprites[s.id].borrow_pose()
 		"pop","beat_hit","echo_hit","chill_hit","ember_hit","wisp_hit":
 			var h=Battle.height(other)
+			if kind=="wisp_hit" and sprites.has(s.id):
+				sprites[s.id].wisp_contact(Vector2(other.x,other.y-h*.47))
 			warband.add(kind,Vector2(s.x,s.y),Vector2(other.x,other.y),s.dir,.4 if kind=="echo_hit" else .32,0,h,null,0.,value)
 		"resonate":
 			warband.add(kind,Vector2(s.x,s.y),Vector2(other.x,other.y),s.dir,.4,0,0.)
@@ -953,6 +971,7 @@ func crystal_contact(s:Battle.Soldier,power:int):
 	if s.type==2:
 		land_spell(s,null)
 	elif s.type in [Battle.PENGUIN,Battle.PORCUPINE,Battle.LYNX]:
+		if s.summoned and sprites.has(s.id):sprites[s.id].wisp_contact(point)
 		var contact="wisp_hit" if s.summoned else {Battle.PENGUIN:"chill_hit",Battle.PORCUPINE:"thorn_hit",Battle.LYNX:"ember_hit"}[s.type]
 		warband.add(contact,Vector2(s.x,s.y),point,s.dir,.33,0,0.,null,0.,power)
 	elif s.type in [Battle.PANDA,Battle.DRUMMER]:
@@ -1164,6 +1183,10 @@ func render_units(dt):
 		if visible_now:
 			visible_count+=1
 			o.set_density(density)
+			if o.s.summoned and o.s.pending:
+				var victim=o.s.target.get_ref() if o.s.target else null
+				if victim:o.wisp_goal=Vector2(victim.x,victim.y-Battle.height(victim)*.47)
+				elif not o.s.target:o.wisp_goal=land.towers[1-o.s.team].base_contact(o.s)
 			o.sync(dt,o.s.buff>0)
 			if o.priority:bar_groups[o.priority].append(o)
 			if o.dash_fx:o.dash_fx.crowded=all_actors.size()>90
@@ -1179,6 +1202,7 @@ func update_battle_clock():
 func _process(delta):
 	if check:return
 	duel.poll(self)
+	ui.test_bar.poll(self)
 	var duck=not mute and Time.get_ticks_msec()<sfx.duck_until
 	if result:music.target=-20. if not mute else -6.
 	elif pause or settings_open:music.target=-8.

@@ -1,6 +1,9 @@
 extends RefCounted
 # Battle-clock samples only. All visible ice, frozen mist, shards and orbs
 # come from the penguin's own painted textures, shared across both teams.
+const Poses=preload("res://scripts/poses.gd")
+const THROW=preload("res://art/characters/13_凝霜企鹅/动画/attack_socket.tres")
+const LOB=preload("res://art/characters/13_凝霜企鹅/动画/special_socket.tres")
 const FX=preload("res://art/characters/13_凝霜企鹅/霜池.png")
 const PARTS=preload("res://art/characters/13_凝霜企鹅/动画/部件.png")
 const ICE=preload("res://fx/skills/penguin_ice.gdshader")
@@ -29,7 +32,7 @@ static func stamp(c,atlas,region:Rect2,at:Vector2,extent:Vector2,angle:float,alp
 	c.draw_texture_rect_region(atlas,Rect2(-extent*.5,extent),region,Color(Color.WHITE,alpha))
 	c.draw_set_transform(Vector2.ZERO)
 
-static func paint(b,c,kind:String,p:Vector2,q:Vector2,d:int,u:float,ground:bool,compact:bool):
+static func paint(b,c,kind:String,p:Vector2,q:Vector2,d:int,u:float,ground:bool,compact:bool,height:=76.):
 	if kind=="frost_pool":
 		ground_ice(b,c,q,u,ground,compact)
 	elif kind=="frost_ring":
@@ -41,8 +44,13 @@ static func paint(b,c,kind:String,p:Vector2,q:Vector2,d:int,u:float,ground:bool,
 		match kind:
 			"chill_wind","pool_wind":
 				var big=kind=="pool_wind"
-				var pos=Vector2(d*42.,-54.).lerp(Vector2(d*41.,-35.),smoothstep(.03,.51,u))
-				pos=p+pos.lerp(Vector2(36.*d,-66.) if big else Vector2(42.*d,-57.),smoothstep(.57,.97,u))
+				var path=LOB if big else THROW
+				var pos=p+Poses.socket(path,u*.5,d,height)
+				if not compact and u>.65:
+					# A short frost wake traces the actual upward stroke.
+					for i in range(3,0,-1):
+						var past=p+Poses.socket(path,u*.5-.035*i,d,height)
+						stamp(c,FX,MIST,past,Vector2(22.,11.),(pos-past).angle(),(.52-.12*i)*smoothstep(.65,.88,u))
 				var a=smoothstep(.0,.76,u)
 				b.halo(c,pos,Vector2.ONE*(31. if big else 18.),Color(FROST,.64*a))
 				if big and not compact:
@@ -53,7 +61,7 @@ static func paint(b,c,kind:String,p:Vector2,q:Vector2,d:int,u:float,ground:bool,
 				b.glint(c,pos+Vector2(6*d,-6),11.*a,FROST,a,u*2.)
 			"chill","pool_ball":
 				var big=kind=="pool_ball"
-				var start=p+(Vector2(d*36.,-66.) if big else Vector2(d*42.,-57.))
+				var start=p+Poses.socket(LOB if big else THROW,.5,d,height)
 				var lift=clampf(start.distance_to(q)*(.37 if big else .185),14.,90.)
 				var at=start.lerp(q,u)-Vector2(0.,4.*lift*u*(1.-u))
 				var w=30. if big else 19.

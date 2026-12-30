@@ -323,30 +323,30 @@ func test():
 	await shot("settings")
 	var at_open=b.ticks
 	expect(game.settings_open and game.pause,"gear freezes battle")
-	click(726,392)
+	click(765,250)
 	expect(game.music_volume==25 and not game.music_mute and game.music.playing,"music volume and playback")
-	click(562,375)
+	click(456,250)
 	expect(game.music_mute and AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")),"music mute")
-	click(562,375)
+	click(456,250)
 	expect(not game.music_mute and game.music_volume==25 and game.music.stream.loop,"music restore")
-	click(620,504)
+	click(660,336)
 	expect(game.mute,"volume zero")
 	var slider=InputEventMouseButton.new()
 	slider.button_index=MOUSE_BUTTON_LEFT
-	slider.position=Vector2(670,504)
+	slider.position=Vector2(680,336)
 	slider.pressed=true
 	inject(slider)
 	var motion=InputEventMouseMotion.new()
-	motion.position=Vector2(832,504)
+	motion.position=Vector2(870,336)
 	inject(motion)
 	slider.position=motion.position
 	slider.pressed=false
 	inject(slider)
 	expect(game.volume==50 and not game.mute and game.drag=="","volume slider")
 	expect(is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Effects"))),.5),"mixer volume")
-	click(562,487)
+	click(456,336)
 	expect(game.mute,"speaker mute")
-	click(562,487)
+	click(456,336)
 	expect(not game.mute and game.volume==50,"restore volume")
 	game.volume=1
 	game.music_volume=1

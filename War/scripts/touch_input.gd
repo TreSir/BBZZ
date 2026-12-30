@@ -27,6 +27,7 @@ func cancel(game):
 	cancel_pointer(game)
 
 func cancel_pointer(game):
+	if game.ui:game.ui.test_bar.cancel_hold()
 	if pointer<0:return
 	game.ui.library.cancel()
 	game.ui.camp.cancel()
@@ -95,7 +96,7 @@ func cancel_camera(game):
 func move(game,pos):
 	var delta=pos-origin
 	if not moved:
-		if delta.length()<SLOP:return
+		if delta.length()<SLOP and game.ui.test_bar.pressed_at<0:return
 		# Swipe the overflowing lineup immediately. Hold first to move a member.
 		var row=game.ui.lineup_drag
 		if row.source>=0 and row.limit()>0 and not holding() and absf(delta.x)>absf(delta.y):

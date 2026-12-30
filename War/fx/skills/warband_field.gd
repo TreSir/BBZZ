@@ -55,6 +55,8 @@ class Action:
 	var follows:Rules.Soldier
 	var damage:int
 	var compact:bool
+	var source_height:float
+	var source_id:int
 
 var active:Array[Action]=[]
 var pool:Array[Action]=[]
@@ -77,7 +79,7 @@ func advance(step):
 		if item.age>=item.duration or (item.follows and item.follows.dead and item.kind not in ["festival","pool_ball"]):
 			give_back(i)
 
-func add(kind,p,q,dir,duration,tier=0,height=80.,target=null,delay=0.,damage=0):
+func add(kind,p,q,dir,duration,tier=0,height=80.,target=null,delay=0.,damage=0,caster=null):
 	if active.size()>=LIMIT:return
 	var item=Action.new() if pool.is_empty() else pool.pop_back()
 	item.compact=false
@@ -100,6 +102,10 @@ func add(kind,p,q,dir,duration,tier=0,height=80.,target=null,delay=0.,damage=0):
 	item.height=height
 	item.follows=target
 	item.damage=damage
+	item.source_height=Rules.height(caster) if caster else 0.
+	if not caster and kind in ["chill","pool_ball"]:item.source_height=Rules.UNITS[Rules.PENGUIN].size
+	if not caster and kind in ["ember","summon_cast"]:item.source_height=Rules.UNITS[Rules.LYNX].size
+	item.source_id=caster.id if caster else -1
 	active.append(item)
 
 func projectile(s,target,deadline,crystal_point:=Vector2.ZERO):
@@ -144,11 +150,11 @@ func windups(c,actors,interpolation):
 		var u=1.-maxf(0.,s.wind-interpolation*pace)/Rules.UNITS[s.type].wind
 		if s.summoned:continue
 		if s.type==Rules.PENGUIN:
-			Penguin.paint(self,c,"pool_wind" if s.special_attack else "chill_wind",actor.position,actor.position,s.dir,u,false,crowded)
+			Penguin.paint(self,c,"pool_wind" if s.special_attack else "chill_wind",actor.position,actor.position,s.dir,u,false,crowded,Rules.height(s))
 		elif s.type==Rules.PORCUPINE:
 			Porcupine.paint(self,c,"thorn_wind",actor.position,actor.position,s.dir,u,false,crowded)
 		elif s.type==Rules.LYNX:
-			Lynx.paint(self,c,"ember_wind",actor.position,actor.position,s.dir,u,false,crowded)
+			Lynx.paint(self,c,"ember_wind",actor.position,actor.position,s.dir,u,false,crowded,Rules.height(s))
 		elif s.throwing:
 			var tip=Vector2(-24.,-20.).lerp(Vector2(-17.,-42.),smoothstep(0.,.64,u))
 			tip=tip.lerp(Vector2(1.,-53.),smoothstep(.64,.9,u))
@@ -195,11 +201,12 @@ func paint_pass(c,ground,game):
 		elif item.kind in ["beat","beat_hit","echo","echo_hit","resonate"]:
 			Drummer.paint(self,c,item.kind,item.origin,q-Vector2(0.,item.height*.47),item.side,u,ground,item.compact or crowded)
 		elif item.kind in ["chill","pool_ball","chill_hit"]:
-			if not ground:Penguin.paint(self,c,item.kind,item.origin,q-Vector2(0,item.height*.47),item.side,u,false,item.compact or crowded)
+			if not ground:Penguin.paint(self,c,item.kind,item.origin,q-Vector2(0,item.height*.47),item.side,u,false,item.compact or crowded,item.source_height)
 		elif item.kind in ["thorn_hit","thorns_burst"]:
 			if not ground or item.kind=="thorns_burst":Porcupine.paint(self,c,item.kind,item.origin,q-Vector2(0,item.height*.47),item.side,u,ground,item.compact or crowded)
 		elif item.kind in ["ember","ember_hit","summon_cast","summon_pop","wisp_hit","wisp_mist"]:
-			Lynx.paint(self,c,item.kind,item.origin,q-Vector2(0,item.height*.47),item.side,u,ground,item.compact or crowded)
+			var caster=game.sprites.get(item.source_id) if item.kind=="summon_cast" and not ground else null
+			Lynx.paint(self,c,item.kind,item.origin,q-Vector2(0,item.height*.47),item.side,u,ground,item.compact or crowded,item.source_height,caster)
 		elif item.compact:
 			if not ground:echo_hit(c,item,q,u)
 		elif item.kind in ["snowball","powder","icebreak","cover"]:

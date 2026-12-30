@@ -48,6 +48,7 @@ func run():
 		target.stun=7.
 		game.render_units(.01)
 		var pet
+		var held_dive=false
 		for frame in 168:
 			game._process(1./(60.*game.rate))
 			await RenderingServer.frame_post_draw
@@ -63,12 +64,21 @@ func run():
 				game._process(.3)
 				check(old==b.ticks and game.warband.ice_nodes[0].material.get_shader_parameter("phase")==frozen,"pause")
 				game.set_battle_paused(false)
+			if pet and pet.pending and pet.wind<.12 and not held_dive:
+				var actor=game.sprites[pet.id]
+				var before=actor.art.transform
+				game.set_battle_paused(true)
+				game._process(.22)
+				check(actor.art.transform==before,"wisp moved during pause")
+				game.set_battle_paused(false)
+				held_dive=true
 			if frame==127 and pet and pet.summoned:
 				b.hurt(pet,200.,target)
 				check(not game.sprites.has(pet.id),"recycle pet")
 			if frame in [13,31,51,58,68,94,119,135]:shot("battle-%d-%d"%[t,frame])
 		for key in ["pool_ball","frost_pool","chill_hit","thorns_burst","summon_cast","ember","ember_hit","wisp_hit","summon_pop"]:
 			check(seen.has(key),"missing "+key)
+		check(held_dive,"no dive to pause")
 		print("Combat ",side," ",seen)
 		game.reset(false)
 		check(game.warband.active.is_empty() and not game.warband.ice_nodes[0].visible,"reset")

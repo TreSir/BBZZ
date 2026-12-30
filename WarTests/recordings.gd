@@ -38,7 +38,7 @@ func test():
 		mix.play(key)
 		expect(mix.next_allowed.has(key),"play "+key)
 	mix.stop_all()
-	expect(count==64,"clip count")
+	expect(count==77,"clip count")
 	var mouse={"x":800.,"type":4,"surround":2,"ranged":false}
 	var lance={"x":800.,"type":5,"ranged":false}
 	var archer={"x":800.,"type":6,"strike":4}

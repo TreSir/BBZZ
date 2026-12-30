@@ -72,45 +72,51 @@ func perform(clip,t):
 	var hop=sin(p)*sin(p) if walk else 0.
 	var big=clip=="special"
 	var a=t if big or clip=="attack" else 0.
-	var dip=pulse(a,.015,.255,.29,.476)
-	var thrust=pulse(a,.275,.488,.53,.84)
-	var launch=pulse(a,.29,.425,.475,.657) if big else 0.
-	var settle=pulse(a,.58,.71,.73,.98)
-	var shake=pulse(a,.46,.54,.55,.66)
+	# Rock over the back foot, extend through the planted toe, let the blade
+	# catch up last. The pool shot leaves the ground for a higher release.
+	var dip=pulse(a,.0,.235,.255,.45)
+	var thrust=pulse(a,.27,.505,.55,.87)
+	var launch=pulse(a,.255,.452,.49,.715) if big else 0.
+	var settle=pulse(a,.57,.735,.755,.975)
+	var shake=pulse(a,.49,.58,.60,.735)
+	var scoop=pulse(a,.025,.26,.29,.472)
+	var whip=pulse(a,.365,.559,.578,.785)
+	var drag=pulse(a,.075,.32,.345,.503)
+	var check=pulse(a,.623,.785,.80,.995)
 	var death=t if clip=="fall" else 0.
 	var roll=smoothstep(.18,.81,death)
 	var landing=pulse(death,.69,.82,.83,.95)
 	var pain=pulse(t,0.,.19,.21,1.) if clip=="hurt" else pulse(death,0.,.17,.19,.51)
 	var nod=pulse(t,.63,.68,.69,.8) if clip=="idle" else 0.
-	var dx=4.*sway-31.*pain+8.*step-44.*dip+32.*thrust-19.*shake-29.*roll
-	var dy=6.*breath-18.*hop+9.*pain+30.*dip-32.*launch+21.*settle-3.*roll+6.*landing
-	var tilt=1.5*breath-4.*step-11.*pain-8.*dip+8.*thrust-68.*roll
+	var dx=4.*sway-31.*pain+8.*step-56.*dip+53.*thrust-12.*shake-12.*check-29.*roll
+	var dy=6.*breath-18.*hop+9.*pain+28.*dip-99.*launch-16.*thrust+(32. if big else 22.)*settle-3.*roll+6.*landing
+	var tilt=1.5*breath-4.*step-11.*pain-16.*dip+17.*thrust-10.*launch-5.*check-68.*roll
 	var torso=Transform2D(deg_to_rad(tilt),waist+Vector2(dx,dy))
 	var at=func(k):return torso*(rest[k]-waist)
 	pose.Body=torso
 	bend("Belly",Vector2(3.*sway,6.*pace-6.*dip+6.*thrust),2.*sway+5.*roll)
-	pose.Head=Transform2D(deg_to_rad(.72*tilt-5.*nod+3.*pace-5.*launch+4.*shake+4.*landing),at.call("Head")+Vector2(-6.*pain,3.*breath+4.*pace+2.*dip))
+	pose.Head=Transform2D(deg_to_rad(.72*tilt-5.*nod+3.*pace-8.*launch-6.*thrust+10.*shake+4.*landing),at.call("Head")+Vector2(-6.*pain,3.*breath+4.*pace+2.*dip))
 	bend("Jaw",Vector2(0,2.*sway+3.*shake),0.)
-	bend("Crest",Vector2.ZERO,3.*sway+6.*pace-14.*dip+14.*thrust-15.*settle+16.*pain-8.*roll)
+	bend("Crest",Vector2.ZERO,3.*sway+6.*pace-20.*drag+24.*whip-18.*check+16.*pain-8.*roll)
 	bend("Tuft",Vector2.ZERO,5.*breath-8.*step+7.*shake-16.*launch+12.*roll)
-	pose.Scarf=Transform2D(deg_to_rad(tilt),at.call("Scarf"))
-	bend("Fold",Vector2(-6.*hop,6.*step),4.*sway+6.*step+8.*shake)
-	var far=3.*breath+13.*step+25.*dip-25.*thrust+6.*settle-21.*pain-42.*roll
-	pose.FarArm=Transform2D(deg_to_rad(far),at.call("FarArm"))
+	pose.Scarf=Transform2D(deg_to_rad(tilt+8.*dip-6.*whip),at.call("Scarf")+Vector2(0.,12.*dip))
+	bend("Fold",Vector2(-6.*hop-14.*whip,6.*step+9.*drag),4.*sway+6.*step+16.*whip-12.*check)
+	var far=3.*breath+13.*step+52.*dip-12.*thrust+29.*launch+16.*settle-21.*pain-42.*roll
+	pose.FarArm=Transform2D(deg_to_rad(far),at.call("FarArm")-Vector2(48.*thrust,0.))
 	bend("FarBlade",Vector2.ZERO,4.*sway+5.*pace+7.*shake)
 	# Ball travels with the blade through a low wind-up. A small shoulder roll
 	# compensates for the torso rotation so the actual release aligns with FX.
-	var turn=2.*sway+5.*step+29.*dip-10.*thrust-16.*launch+13.*settle-20.*pain-38.*roll
+	var turn=2.*sway+5.*step+61.*scoop-(48. if big else 30.)*whip+19.*check-20.*pain-38.*roll
 	pose.Shoulder=Transform2D(deg_to_rad(turn-10.),at.call("Shoulder"))
 	bend("ShoulderTip",Vector2.ZERO,2.*sway)
 	var joint=at.call("Shoulder")+Vector2(52,-15).rotated(deg_to_rad(turn))
 	pose.Arm=Transform2D(deg_to_rad(turn),joint)
-	var bend_angle=3.*sway+5.*pace+7.*dip-7.*shake+10.*settle
+	var bend_angle=3.*sway+5.*pace+12.*drag-12.*shake+9.*check
 	bend("Blade",Vector2.ZERO,bend_angle)
 	var orb=pose.Arm*pose.Blade*Vector2(63.,-126.+6.*sway)
-	var scale_ball=1.+.04*breath+.13*dip
+	var scale_ball=1.+.04*breath+.15*dip+(.43*thrust if big else 0.)
 	if clip in ["attack","special"]:
-		scale_ball*=1.-smoothstep(.46,.5,a)+smoothstep(.77,.965,a)
+		scale_ball*=1.-smoothstep(.493,.5,a)+smoothstep(.79,.985,a)
 	if clip=="fall":scale_ball*=1.-smoothstep(.08,.42,t)
 	pose.Orb=Transform2D((p if clip=="idle" else .1*step)+.55*dip-.72*thrust,Vector2.ONE*maxf(.001,scale_ball),0.,orb)
 	for foot in ["Rear","Lead"]:
@@ -122,8 +128,9 @@ func perform(clip,t):
 			var swing=clampf((f-.50)*2.,0.,1.)
 			stride=85.-340.*minf(f,.50)+170.*smoothstep(0.,1.,swing)
 			lift=sin(PI*swing)
-		var pad=rest[foot]+Vector2(stride*.76-9.*dip+9.*thrust+side*10.*settle,-35.*lift-28.*launch)
-		var angle=-side*10.*lift-10.*launch+side*5.*dip
+		var kick=thrust if side<0. else dip
+		var pad=rest[foot]+Vector2(stride*.76+side*(14.*settle+16.*launch)+(47.*thrust if side<0. else -35.*dip),-35.*lift-97.*launch-26.*kick)
+		var angle=-side*10.*lift+side*(17.*launch-12.*kick)
 		pad=pad.lerp(at.call(foot)+Vector2(0,-58.),roll)
 		pose[foot]=Transform2D(deg_to_rad(angle-60.*roll),pad)
 		bend("Heel" if foot=="Rear" else "Sole",Vector2.ZERO,-7.*lift-12.*roll)

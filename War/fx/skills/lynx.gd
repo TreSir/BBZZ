@@ -1,6 +1,9 @@
 extends RefCounted
 # The lantern, its summons and the blast use a single painted atlas. The
 # underlying terrain, sparks and streamers use shared pooled shader layers.
+const Poses=preload("res://scripts/poses.gd")
+const SWING=preload("res://art/characters/15_萤灯灵猫/动画/attack_socket.tres")
+const CALL=preload("res://art/characters/15_萤灯灵猫/动画/special_socket.tres")
 const ATLAS=preload("res://art/characters/15_萤灯灵猫/幽晶.png")
 const SEAL=Rect2(3,0,618,613)
 const FIRE=Rect2(623,142,631,398)
@@ -16,7 +19,7 @@ static func stamp(c,area:Rect2,at:Vector2,size:Vector2,angle:float,opacity:float
 	c.draw_texture_rect_region(ATLAS,Rect2(-size*.5,size),area,Color(Color.WHITE,opacity))
 	c.draw_set_transform(Vector2.ZERO)
 
-static func paint(b,c,kind:String,p:Vector2,q:Vector2,d:int,u:float,ground:bool,compact:bool):
+static func paint(b,c,kind:String,p:Vector2,q:Vector2,d:int,u:float,ground:bool,compact:bool,height:=80.,caster=null):
 	if u<0. or u>=1.:return
 	var simple=compact or b.crowded
 	var vfx=b.vfx
@@ -38,12 +41,17 @@ static func paint(b,c,kind:String,p:Vector2,q:Vector2,d:int,u:float,ground:bool,
 	match kind:
 		"ember_wind":
 			var a=smoothstep(0.,.8,u)
-			var tip=p+Vector2(d*lerpf(18.,33.,smoothstep(.58,1.,u)),-lerpf(10.,17.,a))
+			var tip=p+Poses.socket(SWING,u*.5,d,height)
+			if not simple and u>.6:
+				var trail=PackedVector2Array()
+				for i in range(5,-1,-1):
+					trail.append(p+Poses.socket(SWING,u*.5-i/30.,d,height))
+				vfx.ribbon(vfx.item_for(c,true,"beam",1,1.,-1),trail,4.,CYAN,u*.7)
 			b.halo(c,tip,Vector2.ONE*(8.+17.*a),Color(CYAN,a))
 			b.fx_glint(c,true,tip,14.,GOLD,1.-a*.76,u*1.9)
 		"ember":
 			# The orb starts in the forward-moving lantern and reaches the recorded contact.
-			var start=p+Vector2(33.*d,-17.)
+			var start=p+Poses.socket(SWING,.5,d,height)
 			var rise=clampf(start.distance_to(q)*.19,9.,54.)
 			var point=start.lerp(q,u)-Vector2(0.,rise*sin(PI*u))
 			var axis=(q-start-Vector2(0.,rise*PI*cos(PI*u))).normalized()
@@ -68,7 +76,13 @@ static func paint(b,c,kind:String,p:Vector2,q:Vector2,d:int,u:float,ground:bool,
 			b.fx_glint(c,true,q,17.,GOLD,u,.73)
 			if not simple:b.shine(q,CYAN,.51*a)
 		"summon_cast":
-			var lamp=p+Vector2(d*30.,-19.-13.*sin(u*PI))
+			var lamp=p+Poses.socket(CALL,u,d,height)
+			if caster:
+				var frame=caster.last_pose
+				if frame>=Poses.ATTACK and frame<Poses.HURT:
+					lamp=caster.position+Poses.socket(SWING,(frame-Poses.ATTACK+.5)/SWING.point_count,d,height)
+				else:
+					lamp=caster.position+Poses.socket(CALL,u,d,height)
 			var t=smoothstep(.0,.51,u)
 			var gate=q-Vector2(0.,19.)
 			if not simple and u<.66:

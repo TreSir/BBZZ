@@ -2,10 +2,12 @@ shader_type canvas_item;
 render_mode unshaded;
 #include "res://fx/daylight.gdshaderinc"
 uniform bool in_field=false;
+uniform float damage_flash=0.;
 uniform float chill=0.;
 uniform float progress = 0.0;
 uniform float ground = 580.0;
 uniform float height = 340.0;
+#include "res://fx/impact.gdshaderinc"
 uniform float flash = 0.0;
 uniform float rally = 0.;
 uniform float tint = 0.;
@@ -44,5 +46,6 @@ void fragment(){
 		vec3 bounce=realm_light>1.5?vec3(.84,.91,1.):(realm_light>.5?vec3(1.,.34,.05):(meadow_phase<0.?vec3(.56,.74,1.):vec3(.67,.81,.27)));
 		result+=bounce*.105*(1.-smoothstep(.0,.36,h));
 	}
+	result=impact_color(result,lum,h,0.,damage_flash,0.,clock);
 	COLOR.rgb=mix(result,vec3(1.,.98,.82),flash*(.34+lum*.66));
 }

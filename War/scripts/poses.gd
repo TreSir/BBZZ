@@ -40,6 +40,11 @@ const COMPANY={
 	15:{"folder":"15_萤灯灵猫","cell":Vector2i(256,208),"origin":Vector2(117,168),"scale":0.18,"stride":603.,"idle":2.8},
 }
 
+# Socket points are indexed by frame, never by distance along the curve.
+static func socket(path:Curve2D,phase:float,side:int,height:float)->Vector2:
+	var frame=sample(0,path.point_count,phase)
+	return path.get_point_position(frame)*Vector2(side,1.)*(height/600.)
+
 static func columns(id:int)->int:
 	return SIEGE_COLS if id==9 else COLS
 

@@ -5,13 +5,13 @@ uniform sampler2D scene : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D flow : repeat_enable, filter_linear;
 uniform float tint = 0.;
 uniform float offset = 0.;
-uniform float chilled = 0.;
-uniform float venom = 0.;
+#include "res://fx/impact.gdshaderinc"
 uniform float flash = 0.;
 uniform float boost = 0.;
 uniform float crowd = 0.;
 uniform float ripple : hint_range(0.,2.) = 1.;
 uniform float sway : hint_range(0.,2.) = 1.;
+uniform float swoop : hint_range(0.,1.) = 0.;
 uniform float current : hint_range(0.,2.) = 1.;
 varying float opacity;
 const vec2 PAD=vec2(1.65,1.84);
@@ -41,6 +41,7 @@ void fragment(){
 	float tail=1.-smoothstep(.10,.57,p.x);
 	float wave=sin(10.*p.x+7.5*t)+.44*sin(18.*p.x+11.2*t);
 	vec2 uv=p;
+	uv.x+=.15*swoop*tail;
 	uv.y+=tail*sway*(.138*wave+.07*eddy.y);
 	uv.x+=tail*(.08*sin(t*5.6+p.y*5.)+.095*eddy.x)+.006*eddy.x;
 	vec4 body=texture(TEXTURE,clamp(uv,vec2(.001),vec2(.999)));
@@ -48,7 +49,7 @@ void fragment(){
 	// Suppress the stray corner of the neighbouring atlas piece below the cheek.
 	body.a*=1.-smoothstep(.90,.95,uv.x)*smoothstep(.77,.85,uv.y);
 	// A second, delayed stream peels off at the tail and thins to a point.
-	vec2 wake=p+vec2(.17+.055*pulse,.13*sin(8.*p.x+6.*t)+.075);
+	vec2 wake=p+vec2(.17+.055*pulse+.07*swoop,.13*sin(8.*p.x+6.*t)+.075);
 	wake+=eddy*.13;
 	float veil=texture(TEXTURE,clamp(wake,vec2(.001),vec2(.999))).a*inside_art(wake);
 	veil*=1.-smoothstep(.24,.52,wake.x);
@@ -62,9 +63,9 @@ void fragment(){
 	float border=1.-min(texture(TEXTURE,uv+vec2(.024,.038)).a,texture(TEXTURE,uv-vec2(.024,.038)).a);
 	float sheen=pow(max(0.,cos(13.*p.x+9.*p.y+4.*t)),12.);
 	paint+=edge*(.50*border+.14*pulse)+glint*current*(heat*.45*tail+.35*sheen*(1.-tail)+eye*.42);
-	paint=mix(paint,vec3(.42,.88,1.),chilled*.3);
-	paint+=boost*vec3(.22,.13,.0)+venom*border*vec3(.26,.55,.01);
-	paint=mix(paint,vec3(1.),flash*.66);
+	paint+=swoop*(glint*eye*.48+edge*(.24*border+.34*heat));
+	paint+=boost*vec3(.22,.13,.0);
+	paint=impact_color(paint,body.g,1.-p.y,border,flash,crowd,t);
 	// Thin lens follows the head and oscillates in the wake, in screen pixels.
 	float field=1.-smoothstep(.19,.49,radius+.05*eddy.y);
 	float lens=quiet*clamp(field*.67+veil*.36,0.,.85);
@@ -72,7 +73,7 @@ void fragment(){
 	vec2 shift=SCREEN_PIXEL_SIZE*bend*ripple*lens;
 	vec3 back=texture(scene,SCREEN_UV+shift).rgb;
 	float alpha=body.a*mix(.97,.68+.24*streak,tail);
-	vec3 glow=edge*quiet*(.24*field*field+.59*veil*(.6+heat));
+	vec3 glow=edge*quiet*(.24*field*field+(.59+.65*swoop)*veil*(.6+heat));
 	vec3 rgb=paint*alpha+(1.-alpha)*(back*lens+glow);
 	COLOR=vec4(rgb,alpha+(1.-alpha)*lens)*opacity;
 }

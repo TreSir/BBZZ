@@ -1,5 +1,8 @@
 extends RefCounted
 
+const PAY_CLOCK=Rect2(720,0,160,98)
+const HOLD_MS=3000
+var pressed_at:=-1
 const PANEL=Rect2(134,105,1332,104)
 const BUTTONS=[
 	["coins","金币 +1000"],
@@ -14,7 +17,22 @@ var feedback=""
 var flash_until=0
 var active=-1
 
+func cancel_hold():
+	pressed_at=-1
+
+func can_hold(game):
+	return game.screen=="battle" and game.b and (not game.b.duel or (game.duel.live and game.b.wave>0)) and not game.result and not game.settings_open and not game.transition.active and not opened
+
+func poll(game):
+	if pressed_at<0:return
+	if not can_hold(game):
+		cancel_hold()
+	elif Time.get_ticks_msec()-pressed_at>=HOLD_MS:
+		toggle(game)
+
 func toggle(game):
+	cancel_hold()
+	game.cancel_aim()
 	game.release_order()
 	game.drag=""
 	opened=not opened
@@ -28,36 +46,22 @@ func area(i):
 	return Rect2(299+i*180,127,170,59)
 
 func execute(game,i):
-	var b=game.b
-	if b.won>=0 or game.result:return
-	var money=0
-	var food=0
+	if game.b.won>=0 or game.result:return
+	if game.b.duel:
+		game.duel.order("test",i)
+	else:
+		game.b.test_order(game.b.local_side,i)
+
+func applied(game,i,amount):
 	match i:
 		0,1:
-			money=1000 if i==0 else b.income[0]
-			b.gold[0]+=money
-			feedback="金币 +%d"%money
-		2:
-			food=b.FOOD-b.left[0]
-			b.left[0]=b.FOOD
-			feedback="人口 +%d"%food if food else "人口已满"
-		3:
-			b.towers[0]=b.BASE
-			feedback="水晶已恢复"
-		4:
-			var healed=0
-			for unit in b.team[0]:
-				if not unit.dead and unit.hp<unit.cap:
-					unit.hp=unit.cap
-					healed+=1
-			feedback="恢复 %d 名"%healed if healed else "无伤员"
-		5:
-			b.shout[0]=0.
-			feedback="技能已就绪"
-		_:return
-	if money or food:
-		game.ui.orders.payday(b,money)
-		if money>0:game.sound("pay")
+			feedback="金币 +%d"%amount
+			game.ui.orders.payday(game.b,amount)
+			game.sound("pay")
+		2:feedback="人口 +%d"%amount if amount else "人口已满"
+		3:feedback="水晶已恢复"
+		4:feedback="恢复 %d 名"%amount if amount else "无伤员"
+		5:feedback="技能已就绪"
 	game.sound("click")
 	active=i
 	flash_until=Time.get_ticks_msec()+950
@@ -70,10 +74,22 @@ func hit(pos):
 	return -1
 
 func consume(game,e):
-	if game.result:return false
+	if game.result or (game.b.duel and (not game.duel.live or not game.b.wave)):return false
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F8:
 		toggle(game)
 		return true
+	# touch_input dispatches the same left-button events as the desktop.
+	if pressed_at>=0 and e is InputEventMouseMotion:
+		if not PAY_CLOCK.has_point(e.position):cancel_hold()
+		return true
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
+		if e.pressed and PAY_CLOCK.has_point(e.position) and can_hold(game):
+			pressed_at=Time.get_ticks_msec()
+			return true
+		if not e.pressed and pressed_at>=0:
+			if PAY_CLOCK.has_point(e.position) and not e.canceled:poll(game)
+			cancel_hold()
+			return true
 	if not opened or not e is InputEventMouseButton or not e.pressed or not PANEL.has_point(e.position):return false
 	if e.button_index==MOUSE_BUTTON_LEFT:
 		var i=hit(e.position)
@@ -83,8 +99,7 @@ func consume(game,e):
 
 func paint(ui):
 	ui.board(PANEL)
-	ui.label(223,153,"战斗测试",24,ui.PEARL,true,true,3)
-	ui.label(223,179,"F8  收起",17,ui.DIM,true)
+	ui.label(223,166,"战斗测试",24,ui.PEARL,true,true,3)
 	var hot=hit(ui.mouse)
 	for i in BUTTONS.size():
 		var r=area(i)

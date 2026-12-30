@@ -24,9 +24,9 @@ const PANEL=Color("39271ffa")
 const SLATE=TIMBER
 const CYAN=AQUA
 const BOTTOM=718
-const SETTINGS=Rect2(490,234,620,432)
-const VOLUME=Rect2(620,482,424,44)
-const MUSIC_VOLUME=Rect2(620,370,424,44)
+const SETTINGS=Rect2(370,140,860,546)
+const VOLUME=Rect2(660,310,420,52)
+const MUSIC_VOLUME=Rect2(660,224,420,52)
 const MAP=Rect2(1306,766,257,93)
 const GOLD=Color("ffca60")
 const INK=COAL
@@ -129,6 +129,7 @@ func box(rect,bg,edge,width=2,roundness=6):
 		styles[k]=s
 	draw_style_box(styles[k],rect)
 func number(canvas,pos,msg,a):
+	if not game.show_damage:return
 	canvas.draw_string_outline(bold,pos,msg,0,-1,23,5,Color(INK,a))
 	canvas.draw_string(bold,pos,msg,0,-1,23,Color(GOLD,a))
 func at(pos):
@@ -344,7 +345,7 @@ func audio_row(is_music:bool):
 	var muted=game.music_mute if is_music else game.mute
 	var v=0 if muted else (game.music_volume if is_music else game.volume)
 	var y=track.get_center().y
-	var p=Vector2(562,y-17)
+	var p=Vector2(456,y)
 	var tint=COPPER if is_music else PAPER
 	var ink=DIM if muted else PEARL
 	boxes[toggle]=Rect2(p-Vector2(34,34),Vector2(68,68))
@@ -359,8 +360,8 @@ func audio_row(is_music:bool):
 	if muted:
 		draw_line(p-Vector2(14,14),p+Vector2(14,14),COAL,6,true)
 		draw_line(p-Vector2(14,14),p+Vector2(14,14),COPPER,3.5,true)
-	label(615,y-29,"背景音乐" if is_music else "游戏音效",23,LIGHT)
-	label(1022,y-29,str(v)+"%",22,DIM if muted else tint,true)
+	label(513,y+10,"背景音乐" if is_music else "游戏音效",27,LIGHT)
+	label(1150,y+10,str(v)+"%",26,DIM if muted else LIGHT,true)
 	boxes[key]=track.grow_individual(14,0,14,0)
 	var start=Vector2(track.position.x,y)
 	var length=track.size.x
@@ -372,22 +373,37 @@ func audio_row(is_music:bool):
 	var hot=boxes[key].has_point(mouse) or game.drag==key
 	jewel(knob,19. if hot else 16.,PEARL if muted else tint)
 
+func settings_switch(key:String,title:String,x:float,y:float,on:bool):
+	var r=Rect2(x,y-32,318,64)
+	boxes[key]=r
+	var hot=r.has_point(mouse)
+	label(x+4,y+10,title,27,PEARL if hot else LIGHT)
+	var slot=Rect2(x+218,y-20,92,40)
+	box(slot.grow(3),COAL,INK,2,23)
+	box(slot,Color("798b2c") if on else TIMBER,PEARL if hot else COPPER,3,20)
+	var p=Vector2(slot.position.x+(71 if on else 21),y)
+	draw_circle(p+Vector2(0,2),17,COAL,true,-1,true)
+	draw_circle(p,16,Color("d9a875"),true,-1,true)
+	draw_circle(p-Vector2(0,1),14,PEARL,true,-1,true)
+
 func audio_settings():
 	boxes.clear()
 	draw_rect(Rect2(0,0,1600,900),Color("170c08a8"))
 	board(SETTINGS)
-	crest(Vector2(800,251),302,66)
-	label(800,262,"设置",31,PEARL,true,true,5)
-	boxes["close_settings"]=Rect2(1059,216,60,60)
+	crest(Vector2(800,155),354,74)
+	label(800,168,"设置",36,PEARL,true,true,5)
+	boxes["close_settings"]=Rect2(1166,120,64,64)
 	var c=boxes["close_settings"].get_center()
-	round_key(c,25,LEATHER,boxes["close_settings"].has_point(mouse))
-	for i in [-8,8]:draw_line(c-Vector2(i,8),c+Vector2(i,8),PEARL,4.,true)
+	round_key(c,28,LEATHER,boxes["close_settings"].has_point(mouse))
+	for i in [-9,9]:draw_line(c-Vector2(i,9),c+Vector2(i,9),PEARL,5.,true)
 	audio_row(true)
-	draw_line(Vector2(536,431),Vector2(1064,431),Color("755045"),1.5)
 	audio_row(false)
-	button("ambience",Rect2(527,566,171,59),"环境动效  "+("开" if game.land.ambience else "关"),TIMBER,INK,LIGHT,20)
-	primary("done",Rect2(716,565,168,62),"完成")
-	button("shake",Rect2(902,566,171,59),"重击震动  "+("开" if game.shake else "关"),TIMBER,INK,LIGHT,20)
+	draw_line(Vector2(415,391),Vector2(1185,391),Color("92654c"),1.5)
+	settings_switch("ambience","环境动效",444,442,game.land.ambience)
+	settings_switch("shake","重击震动",846,442,game.shake)
+	settings_switch("damage","伤害数字",444,510,game.show_damage)
+	settings_switch("fps","显示帧率",846,510,game.show_fps)
+	primary("done",Rect2(660,573,280,76),"完成")
 
 func gauge(r:Rect2,ratio:float,paint:Color,reverse=false):
 	cut(r.grow(3),7,Color("93663e"),Color("fff3cc"))

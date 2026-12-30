@@ -77,10 +77,17 @@ func inspect(active:bool):
 		bar.queue_redraw()
 		queue_redraw()
 
+var hit_power:=0.
+
+func take_impact(source,amount:float):
+	incoming=signf(s.x-source.x) if source and source.x!=s.x else -s.dir
+	hit_power=clampf(maxf(amount/70.,amount/maxf(1.,s.cap)*2.6),.12,1.)
+	last_flash=-1.
+
 # Independent from attack poses. A blow tips the shoulders; boots stay planted.
 func settle_impact(age:float):
 	var t=clampf(age/.235,0.,1.)
-	var wave=sin(t*TAU)*pow(1.-t,2.)*recoil
+	var wave=sin(t*TAU)*pow(1.-t,2.)*recoil*(1.+hit_power*.35)
 	body.skew=wave*incoming*.145
 	var compression=wave*.076
 	body.scale=Vector2(s.dir*(1.+compression*.55),1.-compression)*grow
@@ -112,18 +119,67 @@ func status(dt:float):
 
 # Special reactions run independently from normal attack cadence.
 func reaction(t:float)->int:
+	# A simultaneous summon still opens its gate, but never hides a shot.
+	if s.type==RULES.LYNX and s.action>0.:return -1
 	var duration=.46 if s.type==RULES.PORCUPINE else .66
 	if t>=duration:return -1
 	return Poses.sample(Poses.SPECIAL,Poses.END,t/duration)
+
+# The simulation releases its target on impact. Keep only the world point
+# for the visual follow-through, including when the target has just died.
+var wisp_goal:=Vector2.INF
+var wisp_hit_at:=-10.
+var wisp_energy:=0.
+
+func wisp_contact(point:Vector2):
+	wisp_goal=point
+	wisp_hit_at=s.age
 
 func float_wisp(subtick:float):
 	var t=s.age+subtick
 	var phase=t*6.+s.id*1.61
 	var launch=clampf(t/.32,0.,1.)
-	var dive=sin(PI*clampf(1.-(s.action-subtick)/(.4),0.,1.)) if s.action>0. else 0.
-	art.position=Vector2(12.*dive,-25.-5.*sin(phase)-17.*sin(PI*launch)+7.*dive)
-	art.rotation=.1*cos(phase)+.24*dive
-	art.scale=Vector2.ONE*(h*1.18/art.texture.get_width())*(.22+.78*smoothstep(.0,.63,launch))
+	var home=Vector2(3.*sin(phase*.5),-25.-5.*sin(phase)-17.*sin(PI*launch))
+	var angle=.12*cos(phase)
+	var stretch=0.
+	var energy=0.
+	var at=home
+	if s.pending:wisp_hit_at=-10.
+	var after=t-wisp_hit_at
+	var missed=wisp_hit_at<0. and not s.pending and s.action>0.
+	if s.pending or after<.36 or missed:
+		var pace=1.35 if s.buff>0. else 1.
+		var wind=RULES.Units.PERKS.summon_wind
+		var offset=(wisp_goal-position)*Vector2(s.dir,1.) if wisp_goal.is_finite() else Vector2(44.,-30.)
+		var arc=16.+3.*sin(s.id*1.71)
+		var pitch=clampf((offset.y-home.y+arc)*.011,-.58,.64)
+		# The bright face is ahead of the centre of the texture.
+		var face_at=offset-Vector2(13.,3.).rotated(pitch)
+		if s.pending:
+			var u=clampf(1.-(s.wind-(subtick*pace if s.stun<=0. else 0.))/wind,0.,1.)
+			var coil=smoothstep(0.,.36,u)
+			var flight=smoothstep(.30,1.,u)
+			var apex=home+Vector2(-10.,-arc)*coil
+			at=apex.bezier_interpolate(apex+Vector2(7.,-9.),face_at-Vector2(16.,10.).rotated(pitch),face_at,flight)
+			angle=lerpf(lerpf(angle,-.57,coil),pitch,smoothstep(.30,.88,u))
+			energy=smoothstep(.28,.83,u)
+			stretch=-.13*coil*(1.-flight)+.26*sin(flight*PI)
+		else:
+			# A missed strike has no hit event. In that case recover on the
+			# remaining action clock instead of waiting for a hit that never comes.
+			var r=clampf(1.-(s.action-subtick*pace)/wind if missed else after/.36,0.,1.)
+			var u=1.-(1.-r)*(1.-r)
+			var bank=sin(PI*r)
+			at=face_at.bezier_interpolate(face_at+Vector2(15.,12.),home+Vector2(-25.,arc),home,u)
+			angle=lerpf(pitch,angle,u)-.67*bank+.24*sin(TAU*r)
+			stretch=-.21*sin(PI*minf(1.,r*5.))+.10*bank
+			energy=1.-smoothstep(.0,.66,r)
+	art.position=at
+	art.rotation=angle
+	art.scale=Vector2(1.+stretch,1.-stretch*.64)*(h*1.18/art.texture.get_width())*(.22+.78*smoothstep(.0,.63,launch))
+	if wisp_energy!=energy:
+		wisp_energy=energy
+		art.material.set_shader_parameter("swoop",energy)
 	art.modulate.a=.46+.36*sin(phase*4.) if s.orphaned else 1.
 	shadow.visible=false
 
@@ -336,6 +392,7 @@ func reuse(unit):
 	wolf_blend=0.
 	s=unit
 	damage_age=10.
+	hit_power=0.
 	incoming=-s.dir
 	set_density(0.)
 	recoil=0.
@@ -360,8 +417,14 @@ func reuse(unit):
 	last_flash=-1.
 	ailments=-1
 	last_feet=Vector3.INF
+	if s.summoned:
+		wisp_goal=Vector2.INF
+		wisp_hit_at=-10.
+		wisp_energy=0.
 	for m in materials:
-		if s.summoned:m.set_shader_parameter("offset",s.id*.63)
+		if s.summoned:
+			m.set_shader_parameter("swoop",0.)
+			m.set_shader_parameter("offset",s.id*.63)
 		m.set_shader_parameter("fire",0.)
 		m.set_shader_parameter("ice",0.)
 		m.set_shader_parameter("flash",0.)
@@ -397,7 +460,11 @@ func update_rage():
 	var age=maxf(0.,s.age-evolved_at)
 	var t=rage_fx.BURST+(age-.28)*2.34
 	rage_fx.sample(t)
-	rage_fx.coat.set_shader_parameter("flash",maxf(s.flash*6.,rage_fx.burst*.84))
+	rage_fx.coat.set_shader_parameter("flash",rage_fx.burst*.84)
+	rage_fx.coat.set_shader_parameter("damage_flash",s.flash/.105)
+	rage_fx.coat.set_shader_parameter("hit_power",hit_power)
+	rage_fx.coat.set_shader_parameter("chilled",float(s.chilled))
+	rage_fx.coat.set_shader_parameter("venom",float(s.toxic_until>0.))
 	rage_fx.coat.set_shader_parameter("rally",float(s.buff>0.))
 	rage_fx.coat.set_shader_parameter("tint",float(s.team))
 
@@ -560,7 +627,8 @@ func sync(dt,boosted):
 	if s.flash!=last_flash or boosted!=last_boost:
 		last_flash=s.flash
 		for m in materials:
-			m.set_shader_parameter("flash",s.flash*8)
+			m.set_shader_parameter("flash",s.flash/.105)
+			if s.flash>0.:m.set_shader_parameter("hit_power",hit_power)
 			m.set_shader_parameter("boost",float(boosted))
 	if last_hp!=s.hp or last_barrier!=s.barrier or boosted or last_boost or s.stun>0 or last_stun or last_grow!=grow or last_credit!=s.credit:
 		bar.queue_redraw()

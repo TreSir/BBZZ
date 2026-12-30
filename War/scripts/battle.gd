@@ -200,9 +200,35 @@ func configure_duel(side:int,rosters:Array,keys:Array,match_seed:int):
 	legion_skill=leaders[side]
 	rng.seed=match_seed
 
+# Both peers apply the same bounded action on the host's numbered step.
+# The side comes from the connection, never from the command payload.
+enum TestAction { GOLD, PAY, FOOD_CAP, CRYSTAL, HEAL, SKILL }
+
+func test_order(side:int,action:int)->bool:
+	if won>=0 or side not in [0,1]:return false
+	var delta=0
+	match action:
+		TestAction.GOLD,TestAction.PAY:
+			delta=1000 if action==TestAction.GOLD else income[side]
+			gold[side]+=delta
+		TestAction.FOOD_CAP:
+			delta=FOOD-left[side]
+			left[side]=FOOD
+		TestAction.CRYSTAL:towers[side]=BASE
+		TestAction.HEAL:
+			for unit in team[side]:
+				if not unit.dead and unit.hp<unit.cap:
+					unit.hp=unit.cap
+					delta+=1
+		TestAction.SKILL:shout[side]=0.
+		_:return false
+	combat_event.emit("test_action",side,action,delta)
+	return true
+
 func duel_order(side:int,kind:String,arg:int=0,y:int=0):
 	if not duel or not wave or won>=0:return false
 	match kind:
+		"test":return test_order(side,arg)
 		"up":holding[side]=false
 		"down":
 			if not squads[side].has(arg):return false

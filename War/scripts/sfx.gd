@@ -3,14 +3,18 @@ extends Node
 # Every clip is played at its original pitch and speed.
 # All pointer and keyboard actions share one UI click; battle cues keep their own clips.
 # [gain in dB, minimum real time between triggers in ms, channel group]
-enum { FIELD, CUE, UI, SKILL }
+enum { FIELD, CUE, UI, SKILL, CONTACT }
 const BANK={
 	"click":[-9,55,UI],
+	"hide_hit":[-12,109,CONTACT],"plate_hit":[-15,156,CONTACT],
+	"weight_hit":[-10,237,CONTACT],"frost_hit":[-14,187,CONTACT],
+	"gem_hit":[-16,280,CONTACT],"arc_hit":[-15,198,CONTACT],
+	"flinch":[-12,1150,CONTACT],"huff":[-10,1450,CONTACT],
 	"tick":[-10,250,CUE], "start":[-6,350,CUE], "pay":[-7,120,CUE],
 	"rally":[-7,600,CUE], "evolve":[-9,1350,CUE],
 	"warning":[-9,4200,CUE], "break":[-10,700,CUE],
 	"victory":[-8,800,CUE], "defeat":[-9,800,CUE], "draw":[-7,800,CUE],
-	"grass":[-17,250,FIELD], "step":[-19,250,FIELD], "fall":[-19,335,FIELD],
+	"grass":[-20,250,FIELD], "step":[-22,250,FIELD], "fall":[-19,335,FIELD],
 	"bash":[-8,295,FIELD], "bite":[-13,225,FIELD], "shield":[-13,176,FIELD], "block":[-15,235,FIELD], "blade":[-16,137,FIELD],
 	"dash":[-12,280,FIELD], "bolt":[-18,285,FIELD], "spark":[-16,210,FIELD],
 	"chain":[-17,375,FIELD], "slam":[-11,330,FIELD], "paw":[-17,155,FIELD],
@@ -29,10 +33,12 @@ const BANK={
 	"lantern_cast":[-15,550,SKILL],"wisp_pop":[-13,290,SKILL],"wisp_shot":[-16,210,FIELD],
 	"frog_beat":[-16,195,FIELD], "drum_echo":[-11,430,SKILL],
 }
-const VARIANTS={"tick":3,"grass":3,"step":3,"blade":2,"paw":2}
+const VARIANTS={"tick":3,"grass":3,"step":3,"blade":2,"paw":2,"hide_hit":3,"plate_hit":2,"weight_hit":2,"flinch":2}
 const HIT=["shield","blade","spark","slam","paw","thrust","pierce","knife","splash","tusk","bite","burst","spark","frost_cast","quill_jab","wisp_shot"]
 const BATTLE=preload("res://scripts/battle.gd")
-var pools=[[],[],[],[]]
+var pools=[[],[],[],[],[]]
+var next_contact:=0
+var next_reaction:=0
 var clips={}
 var next_allowed={}
 var sequence={}
@@ -54,10 +60,10 @@ func _ready():
 			variations.append(clip)
 		clips[key]=variations
 	# Reserve a small, bounded pool for skills when every ordinary hit voice is in use.
-	for group in [FIELD,CUE,UI,SKILL]:
-		for i in [9,6,3,4][group]:
+	for group in [FIELD,CUE,UI,SKILL,CONTACT]:
+		for i in [9,6,3,4,5][group]:
 			var player=AudioStreamPlayer.new()
-			player.bus="Battle" if group==FIELD or group==SKILL else "Effects"
+			player.bus="Battle" if group in [FIELD,SKILL,CONTACT] else "Effects"
 			add_child(player)
 			pools[group].append(player)
 
@@ -78,13 +84,15 @@ func stop_all():
 	sequence["tick"]=0
 	next_field=0
 	next_step=0
+	next_contact=0
+	next_reaction=0
 	duck_until=0
 	field_gain=0.
 	AudioServer.set_bus_volume_db(field_bus,0.)
 
 func freeze(value:bool):
 	frozen=value
-	for group in [FIELD,CUE,SKILL]:
+	for group in [FIELD,CUE,SKILL,CONTACT]:
 		for player in pools[group]:
 			if player.playing or player.stream_paused:
 				player.stream_paused=value
@@ -104,6 +112,10 @@ func play(key:String, gain:=0.0, start:=0.):
 	# Limit ordinary hits in crowded fights, even at 2x speed.
 	var ordinary=group==FIELD and key not in ["bash","stomp","slam","heal","cannon","blink","chain","siege","burst"]
 	if ordinary and now<next_field:return
+	var reaction=key in ["flinch","huff"]
+	if group==CONTACT:
+		if reaction and now<next_reaction:return
+		if not reaction and now<next_contact and key not in ["gem_hit","weight_hit"]:return
 	for player in pools[group]:
 		if player.playing or player.stream_paused:continue
 		var index=sequence.get(key,0)
@@ -115,6 +127,9 @@ func play(key:String, gain:=0.0, start:=0.):
 		sequence[key]=(index+1)%clips[key].size()
 		next_allowed[gate]=now+spec[1]
 		if ordinary:next_field=now+48
+		if group==CONTACT:
+			if reaction:next_reaction=now+790
+			else:next_contact=now+78
 		return
 
 func at(key:String,x:float,camera:float,gain:=0.0):
@@ -128,11 +143,35 @@ func march(actors:Array,camera:float,spring:bool):
 	if now<next_step:return
 	next_step=now+120
 	for actor in actors:
-		if actor.s.type!=2 and actor.s.walk and actor.visible and absf(actor.s.x-camera-BATTLE.VIEW*.5)<790.:
+		if not actor.s.summoned and actor.s.type!=2 and actor.s.walk and actor.visible and absf(actor.s.x-camera-BATTLE.VIEW*.5)<790.:
 			var key="grass" if spring else "step"
 			at(key,actor.s.x,camera)
 			next_step=now+[380,435,360][sequence.get(key,0)]
 			return
+
+# Contact is tied to real HP loss, independent of the attacking weapon.
+# Shields that absorb everything keep their existing block sound.
+func contact(source,victim,amount:float,camera:float):
+	if not enabled or frozen or amount<=0.:return
+	var now=Time.get_ticks_msec()
+	if now<next_contact and now<next_reaction and amount<48.:return
+	var distance=absf(victim.x-camera-BATTLE.VIEW*.5)
+	if distance>930.:return
+	var fraction=amount/maxf(1.,victim.cap)
+	var heavy=amount>=48. or fraction>=.36
+	var key="hide_hit"
+	if victim.summoned or (source and source.type==BATTLE.PENGUIN):key="frost_hit"
+	elif heavy:key="weight_hit"
+	elif source and BATTLE.UNITS[source.type].attack=="magic":key="arc_hit"
+	elif BATTLE.UNITS[victim.type].armor=="heavy" or victim.guarding():key="plate_hit"
+	# More room for loud blows. Repeated small pokes sit behind skill cues.
+	var gain=clampf(fraction*21.-4.,-4.,1.)-clampf((distance-430.)/70.,0.,8.)
+	play(key,gain)
+	if victim.summoned or distance>700. or now<next_reaction:return
+	if victim.type in [0,3,9,10] and (amount>=32. or fraction>=.14):
+		play("huff",gain-2.)
+	elif victim.type in [4,6,7,8,11,12,13,14,15] and fraction>=.25:
+		play("flinch",gain-3.)
 
 var local_side=0
 func battle_event(kind,s,other,camera:float):
@@ -172,6 +211,7 @@ func battle_event(kind,s,other,camera:float):
 		"defend":at("burst",s.x,camera)
 		"siege":
 			if s.team!=local_side:play("warning")
+			at("gem_hit",BATTLE.GATE if s.team else BATTLE.WORLD-BATTLE.GATE,camera)
 			at("battering" if s.type==9 else "siege",BATTLE.GATE if s.team else BATTLE.WORLD-BATTLE.GATE,camera)
 		"arrow":
 			# All three launches arrive in one tick. The single take has 105 ms spacing.

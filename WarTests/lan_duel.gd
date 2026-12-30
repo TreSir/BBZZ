@@ -45,6 +45,39 @@ func tap(key):
 		e.pressed=down
 		game._dispatch_input(e)
 
+func press_at(p,down):
+	var e
+	if side:
+		e=InputEventScreenTouch.new()
+		e.index=2
+	else:
+		e=InputEventMouseButton.new()
+		e.button_index=MOUSE_BUTTON_LEFT
+	e.position=p
+	e.pressed=down
+	game._input(e)
+
+func check_tools(b):
+	var bar=game.ui.test_bar
+	var centre=bar.PAY_CLOCK.get_center()
+	var before=b.gold.duplicate()
+	press_at(centre,true)
+	await create_timer(.3).timeout
+	check(not bar.opened,"early hold")
+	await wait_for(func():return bar.opened,5.)
+	press_at(centre,false)
+	for action in [0,1,2,3,4,5]:
+		var point=bar.area(action).get_center()
+		press_at(point,true)
+		press_at(point,false)
+	await wait_for(func():return bar.active==5 and b.shout==[0.,0.],5.)
+	for t in 2:
+		check(b.gold[t]==before[t]+1000+b.income[t] and b.left[t]==b.FOOD,"test orders both sides")
+	press_at(Vector2(1410,157),true)
+	press_at(Vector2(1410,157),false)
+	check(not bar.opened,"close test bar")
+	print("Matched test orders ",b.gold," ",b.left," ",b.shout)
+
 func run():
 	side=int("--guest" in args)
 	game=load("res://Battle.tscn").instantiate()
@@ -116,6 +149,7 @@ func run():
 	print("recruits ",b.bought," gold ",b.gold," seed ",d.match_seed)
 	check(b.bought[side]>=3 and b.history[side][b.allowed[1]]==1 and b.history[side][b.allowed[0]]>=2,"orders")
 	await shot("army")
+	if "--tools" in args:await check_tools(b)
 	game.handle("speed")
 	game.handle("settings")
 	await create_timer(.15).timeout
