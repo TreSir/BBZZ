@@ -103,7 +103,7 @@ func emblem(ui,won):
 	ui.draw_arc(CENTER,75.,0,TAU,64,metal,4.,true)
 	ui.draw_arc(CENTER,67.,0,TAU,64,ui.COAL,6.,true)
 	if ui.b.won==2:ui.paw(CENTER,51.,ui.PEARL)
-	else:ui.icon(3 if won else 5,733,147,134)
+	else:ui.icon(3 if ui.b.won==0 else 5,733,147,134)
 	ui.draw_set_transform(Vector2.ZERO)
 	if won:
 		for i in 8:
@@ -115,7 +115,7 @@ func emblem(ui,won):
 
 func draw(ui):
 	var b=ui.b
-	var won=b.won==0
+	var won=b.won==b.local_side
 	if b.towers.has(0) and age+BREAK_LEAD<.58:
 		for side in 2:
 			if b.towers[side]==0:Impact.shatter(ui,ui.game.land.towers[side],age+BREAK_LEAD)
@@ -134,6 +134,9 @@ func draw(ui):
 	if age<.14:return
 	var title=["攻破敌方水晶","我方水晶失守","势均力敌"][b.won]
 	if b.elapsed>=ui.Rules.TIME_LIMIT:title=["守城获胜","惜败","势均力敌"][b.won]
+	if b.duel:
+		title="平局" if b.won==2 else ("对战胜利" if won else "对战失利")
+		if ui.game.duel.surrender>=0:title="对方已认输" if won else "已认输"
 	ui.plaque(Rect2(571,300,458,75))
 	ui.label(800,352,title,39,ui.SEPIA,true)
 	ui.label(800,415,"战斗用时    %02d:%02d"%[int(b.elapsed/60),int(b.elapsed)%60],23,ui.PAPER,true)
@@ -145,12 +148,20 @@ func draw(ui):
 		ui.draw_line(Vector2(x-91,501),Vector2(x+123,501),ui.COAL,6,true)
 		if fill>0.:ui.draw_line(Vector2(x-91,501),Vector2(x-91+214.*fill,501),ui.RED if i else ui.BLUE,4,true)
 		ui.jewel(Vector2(x-117,479),17.,ui.RED if i else ui.BLUE)
-		ui.label(x-84,487,"敌方水晶" if i else "我方水晶",22,ui.PEARL)
+		ui.label(x-84,487,"敌方水晶" if i!=b.local_side else "我方水晶",22,ui.PEARL)
 		ui.draw_string(ui.bold,Vector2(x+23,488),str(b.towers[i]),HORIZONTAL_ALIGNMENT_RIGHT,99,27,ui.LIGHT)
 	if age<.30:return
-	var recap="击败 %d 名敌军  ·  进化 %d 只雪怪"%[b.kills[0],b.evolved[0]]
+	var recap="击败 %d 名敌军  ·  进化 %d 只雪怪"%[b.kills[b.local_side],b.evolved[b.local_side]]
 	if not b.loot.is_empty():recap+="  ·  截获 %d 金"%b.loot_gold
 	ui.label(800,566,recap,22,ui.PAPER,true)
+	if b.duel:
+		var d=ui.game.duel
+		ui.button("lanback",Rect2(485,588,304,74),"离开房间",ui.TIMBER,ui.INK,ui.PEARL,28)
+		if d.offline:ui.label(963,634,d.message,22,ui.PEARL,true)
+		elif d.again[d.side]:ui.label(963,634,"等待对方同意",24,ui.PEARL,true)
+		else:ui.primary("lanagain",Rect2(811,588,304,74),"接受再战" if d.again[1-d.side] else "再来一局")
+		if won:burst(ui)
+		return
 	ui.button("stages" if won else "prepare",Rect2(485,588,304,74),"返回地图" if won else "调整阵容",ui.TIMBER,ui.INK,ui.PEARL,28)
 	var advance=won and ui.game.tower.can_play(b.level+1)
 	ui.primary("next" if advance else "reset",Rect2(811,588,304,74),"下一关" if advance else "重新挑战")

@@ -134,6 +134,7 @@ func march(actors:Array,camera:float,spring:bool):
 			next_step=now+[380,435,360][sequence.get(key,0)]
 			return
 
+var local_side=0
 func battle_event(kind,s,other,camera:float):
 	if not enabled or frozen:return
 	match kind:
@@ -150,9 +151,9 @@ func battle_event(kind,s,other,camera:float):
 		"beat":at("frog_beat",s.x,camera)
 		"resonate":at("drum_echo",s.x,camera)
 		"boost":
-			if s.team:at("rally",s.x,camera,-10.)
+			if s.team!=local_side:at("rally",s.x,camera,-10.)
 		"evolve":
-			if s.team:at("evolve",s.x,camera,-6.)
+			if s.team!=local_side:at("evolve",s.x,camera,-6.)
 			else:play("evolve")
 		"hit":
 			if s.type==9 and s.strike%3==0:return # stomp has its own event
@@ -170,7 +171,7 @@ func battle_event(kind,s,other,camera:float):
 		"cannon":at("cannon",BATTLE.GATE if s.team else BATTLE.WORLD-BATTLE.GATE,camera)
 		"defend":at("burst",s.x,camera)
 		"siege":
-			if s.team:play("warning")
+			if s.team!=local_side:play("warning")
 			at("battering" if s.type==9 else "siege",BATTLE.GATE if s.team else BATTLE.WORLD-BATTLE.GATE,camera)
 		"arrow":
 			# All three launches arrive in one tick. The single take has 105 ms spacing.

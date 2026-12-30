@@ -6,7 +6,7 @@ func _initialize():
 	var spells=Image.load_from_file(ProjectSettings.globalize_path(DIR+"幽晶.png"))
 	assert(sheet.get_size()==Vector2i(1254,1254) and spells.get_size()==sheet.get_size())
 	region(sheet,Rect2i(777,916,277,175),"晶光小偶")
-	region(sheet,Rect2i(804,30,442,442),"头像")
+	# The painted portrait is independent of the rig and must survive re-bakes.
 	region(spells,Rect2i(608,628,626,626),"技能")
 	quit()
 

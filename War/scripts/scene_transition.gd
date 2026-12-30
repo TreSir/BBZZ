@@ -4,7 +4,7 @@ enum { CAMP, OCEAN, BATTLE }
 const SCREENS={
 	"play":"modes","modes":"modes","climb":"world","world":"world",
 	"region":"stages","stages":"stages","title":"title","level":"prepare",
-	"prepare":"prepare","next":"prepare","challenge":"battle","reset":"battle"
+	"prepare":"prepare","next":"prepare","challenge":"battle","reset":"battle","versus":"battle"
 }
 const ORDER=["title","modes","world","stages","prepare","battle"]
 const COVER=.36
@@ -44,6 +44,14 @@ func _ready():
 	add_child(sweep_audio)
 	hide()
 
+func cancel_duel(game):
+	if command!="versus":return
+	command=""
+	top=Vector2.ZERO
+	bottom=Vector2.ZERO
+	game.battlefield.scale=Vector2.ONE
+	hide()
+
 func begin(game,cmd):
 	var dest=SCREENS[cmd.get_slice("_",0)]
 	command=cmd
@@ -58,6 +66,7 @@ func begin(game,cmd):
 	reveal=.39 if style==OCEAN else .35
 	if style==BATTLE:
 		material=battle_material
+		battle_material.set_shader_parameter("badge",game.ui.modes.BADGES[1 if cmd=="versus" else 0])
 		material.set_shader_parameter("style",style)
 		material.set_shader_parameter("progress",0.)
 		material.set_shader_parameter("seal",0.)
@@ -130,7 +139,9 @@ func advance(game,dt):
 			# until the tray covers the lower edge, leaving HUD coordinates fixed.
 			var pullback=1.-smoothstep(.63,1.36,elapsed)
 			game.battlefield.scale=Vector2.ONE*(1.+.32*pullback)
-			game.show_camera(72.*pullback)
+			var left=72.*pullback
+			if game.b.local_side:left=game.Battle.WORLD-game.Battle.VIEW/game.battlefield.scale.x-left
+			game.show_camera(left)
 			top.y=-122.*slide(.80,.37)
 			bottom.y=213.*slide(.865,.405)
 			if elapsed>=CLEAR:hide()
@@ -144,6 +155,6 @@ func advance(game,dt):
 		command=""
 		top=Vector2.ZERO
 		bottom=Vector2.ZERO
-		if battle:game.count_beat()
+		if battle and not game.b.duel:game.count_beat()
 		game.ui.clear_hover()
 	game.ui.queue_redraw()

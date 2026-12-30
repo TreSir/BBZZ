@@ -182,7 +182,7 @@ func _draw():
 				id=roster[drop] if drop>=0 and drop!=i else -1
 			if hot:id=-1
 		portrait_frame(r,hot,id)
-		if i>=ui.Tower.capacity(ui.game.tower.level):
+		if not ui.game.duel.in_room and i>=ui.Tower.capacity(ui.game.tower.level):
 			plate(Rect2(r.position+Vector2(5,61),Vector2(82,33)),TIMBER,6.,2.)
 			label(r.get_center().x,r.position.y+85,"替补",18,PEARL,true,true,2)
 		if dragging and hot:trace(r.grow(2),11.,AQUA,3.)

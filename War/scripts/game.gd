@@ -8,6 +8,7 @@ const Landscape=preload("res://scripts/landscape.gd")
 var battlefield=CanvasLayer.new()
 var land=Landscape.new()
 var tower=Tower.new()
+var duel=preload("res://scripts/duel.gd").new()
 var screen="title"
 var perf_mode=false
 var pending_save=-1
@@ -171,6 +172,14 @@ func menu(next):
 # User navigation is animated. Direct route calls set up scenes synchronously.
 func navigate(cmd:String):
 	if transition.active:return
+	if duel.active:
+		if cmd in ["title","stages","modes"]:
+			duel.action(self,"lanback")
+			return
+		if cmd=="challenge":
+			duel.action(self,"lanready")
+			return
+		if cmd in ["next","reset","world","prepare"]:return
 	var key=cmd.get_slice("_",0)
 	if key=="level" and not tower.can_play(int(cmd.get_slice("_",1))):return
 	if key=="region" and not tower.can_play(int(cmd.get_slice("_",1))*Tower.STAGES.size()+1):return
@@ -183,6 +192,9 @@ func navigate(cmd:String):
 	else:route(cmd)
 
 func route(cmd:String):
+	if cmd=="duel":
+		duel.action(self,cmd)
+		return
 	var parts=cmd.split("_")
 	var idx=int(parts[1]) if parts.size()>1 else -1
 	if parts[0]=="filter":
@@ -267,6 +279,8 @@ func route(cmd:String):
 			save_error=not tower.save()
 			reset(not transition.active)
 			return
+		"versus":
+			if duel.phase=="play":reset(false)
 		"reset":
 			reset(not transition.active)
 			return
@@ -282,7 +296,7 @@ func select_music():
 	if music_mute or perf_mode:
 		music.stop()
 	elif screen=="battle":
-		music.select(music.GRASS if Tower.spring(tower.level) else music.SNOW)
+		music.select(music.GRASS if duel.in_room or Tower.spring(tower.level) else music.SNOW)
 	else:
 		music.select(music.HOME)
 
@@ -334,7 +348,10 @@ func toggle_settings():
 	drag=""
 	if screen=="battle":
 		if settings_open:was_paused=pause
-		set_battle_paused(settings_open or was_paused)
+		if duel.in_room:
+			cancel_aim()
+			release_order()
+		else:set_battle_paused(settings_open or was_paused)
 	ui.clear_hover()
 	ui.boxes.clear()
 	ui.queue_redraw()
@@ -395,6 +412,7 @@ func stop_sounds():
 	sfx.stop_all()
 
 func _exit_tree():
+	duel.leave()
 	music.stop()
 	if not check:
 		stop_sounds()
@@ -408,7 +426,7 @@ func reset(audible:=true):
 	strike_time=-1.
 	visible_count=0
 	all_actors.clear()
-	land.reset_field(tower.level)
+	land.reset_field(7 if duel.in_room else tower.level)
 	for o in sprites.values():recycle(o)
 	for item in fallen:recycle(item[0])
 	countdown=3.
@@ -419,10 +437,14 @@ func reset(audible:=true):
 	clear_spells()
 	fallen.clear()
 	b=Battle.new()
-	b.configure(tower.level,tower.roster,tower.equipped(),[],[tower.equipped()])
+	if duel.phase=="play":
+		b.configure_duel(duel.side,duel.rosters,duel.leaders,duel.match_seed)
+	else:
+		b.configure(tower.level,tower.roster,tower.equipped(),[],[tower.equipped()])
+		b.rng.randomize()
+	sfx.local_side=b.local_side
 	ui.orders.clear(b)
 	ui.legion.reset_motion()
-	b.rng.randomize()
 	b.event.connect(on_event)
 	b.combat_event.connect(on_combat_event)
 	result=false
@@ -437,7 +459,7 @@ func reset(audible:=true):
 	for snow in land.flakes:snow.speed_scale=1.
 	follow=true
 	drag=""
-	set_scroll(0.)
+	set_scroll(PAN if b.local_side else 0.)
 	fx.queue_redraw()
 	ground_fx.queue_redraw()
 	ui.queue_redraw()
@@ -487,7 +509,10 @@ func warm_up():
 
 func release_order():
 	held=""
-	if b:b.release()
+	if duel.held_slot>=0:
+		duel.order("up")
+		duel.held_slot=-1
+	elif b and not b.duel:b.release()
 	ui.queue_redraw()
 
 func _notification(what):
@@ -514,16 +539,21 @@ func _notification(what):
 			ui.camp.cancel()
 			ui.lineup_drag.cancel()
 		release_order()
-		if mobile and screen=="battle" and not result:
+		if mobile and screen=="battle" and not result and not duel.in_room:
 			if settings_open:was_paused=true
 			elif not pause:set_battle_paused(true)
 
 func choose(i,source):
 	if pause or result or not b.wave or i<0 or i>=b.allowed.size():return
+	var slot=i
 	i=b.allowed[i]
 	ui.suppress_hover()
 	held=source
 	sound("click")
+	if b.duel:
+		duel.held_slot=slot
+		duel.order("down",i)
+		return
 	b.press(i)
 	if b.cooldown[0]<=0:
 		note("本轮人口不足" if b.left[0]<Battle.UNITS[i].food else "金币不足")
@@ -542,6 +572,13 @@ func set_battle_paused(frozen:bool):
 	ui.queue_redraw()
 
 func handle(cmd):
+	if cmd.begins_with("lan") or cmd.begins_with("join_") or cmd.begins_with("digit_"):
+		sound("click")
+		duel.action(self,cmd)
+		return
+	if duel.in_room and cmd in ["pause","speed"]:
+		if cmd=="pause":toggle_settings()
+		return
 	if cmd=="replay_title" and screen=="title":
 		sound("click")
 		ui.summit.enter(true)
@@ -578,7 +615,7 @@ func handle(cmd):
 			set_scroll(front())
 			sound("click")
 		"act":
-			if Battle.LEGION_SKILLS[b.legion_skill].has("radius") and b.shout[0]<=.00001:
+			if Battle.LEGION_SKILLS[b.legion_skill].has("radius") and b.shout[b.local_side]<=.00001:
 				if aiming:cancel_aim()
 				else:
 					touch.cancel_camera(self)
@@ -595,7 +632,13 @@ func aim_point(pos:Vector2)->Vector2:
 	return Vector2(clampf(pos.x+cam_display,0.,Battle.WORLD),clampf(pos.y,Battle.TOP,Battle.BOTTOM))
 
 func cast_skill(point:=Vector2.INF):
-	var activated=b.activate_legion_skill(point)
+	if b.duel:
+		duel.order("cast",roundi(point.x) if point.is_finite() else -1,roundi(point.y) if point.is_finite() else -1)
+		cancel_aim()
+		return
+	skill_feedback(b.activate_legion_skill(point))
+
+func skill_feedback(activated):
 	ui.legion.press(activated)
 	if activated:
 		cancel_aim()
@@ -603,8 +646,8 @@ func cast_skill(point:=Vector2.INF):
 		note(Battle.LEGION_SKILLS[b.legion_skill].name+"  ·  已发动")
 	else:
 		sound("click")
-		if aiming:note("范围内没有友军，请重新选点")
-		elif b.shout[0]>.00001:note("冷却还需 %d 秒"%ceili(b.shout[0]))
+		if b.shout[b.local_side]>.00001:note("冷却还需 %d 秒"%ceili(b.shout[b.local_side]))
+		elif aiming or b.legion_skill=="bastion":note("范围内没有友军，请重新选点")
 		else:note("没有需要治疗的友军" if b.legion_skill=="renew" else "等待友军出场")
 
 func aim_input(e):
@@ -657,6 +700,11 @@ func front():
 	var rival=Battle.WORLD-Battle.GATE
 	for s in b.team[0]:lead=maxf(lead,s.x)
 	for s in b.team[1]:rival=minf(rival,s.x)
+	if b.local_side:
+		var center=rival-180.
+		if b.team[1].is_empty():center=maxf(scroll+Battle.VIEW*.5,lead+140.)
+		elif rival-lead<750.:center=(lead+rival)*.5
+		return clampf(center-Battle.VIEW*.5,0.,PAN)
 	var aim=lead+180.
 	if b.team[0].is_empty():aim=minf(scroll+Battle.VIEW*.5,rival-140.)
 	elif rival-lead<750.:aim=(lead+rival)*.5
@@ -684,11 +732,27 @@ func _dispatch_input(e):
 	if settings_open:
 		settings_input(e)
 		return
-	if screen=="battle" and ui.test_bar.consume(self,e):return
+	if screen=="lan" and e is InputEventKey and e.pressed:
+		if e.keycode==KEY_ESCAPE:handle("lanback")
+		elif duel.phase=="ip":
+			if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:handle("lanjoin")
+			elif e.keycode==KEY_BACKSPACE:handle("digit_del")
+			elif e.ctrl_pressed and e.keycode==KEY_V:
+				duel.digits=DisplayServer.clipboard_get().strip_edges().left(15)
+				if not duel.link.local(duel.digits):duel.digits=""
+			elif e.unicode>=46 and e.unicode<=57 and e.unicode!=47:handle("digit_"+String.chr(e.unicode))
+		return
+	if screen=="battle" and not duel.in_room and ui.test_bar.consume(self,e):return
 	if aiming and aim_input(e):return
 	if screen=="world" and ui.world.consume(ui,e):return
 	if screen=="stages" and ui.expedition.consume(ui,e):return
 	if screen=="prepare":
+		if duel.phase=="camp" and duel.ready[duel.side]:
+			if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:handle("lanready")
+			elif e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+				var key=ui.at(e.position)
+				if key in ["lanback","lanready","settings"]:handle(key)
+			return
 		if ui.presets_open:
 			if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
 				var choice=ui.at(e.position)
@@ -699,7 +763,7 @@ func _dispatch_input(e):
 				ui.presets_open=false
 			return
 		if not ui.library.tracking and ui.lineup_drag.source<0 and not ui.lineup_drag.sliding and ui.legion.consume(self,e):return
-		if not ui.library.tracking and ui.lineup_drag.source<0 and not ui.lineup_drag.sliding and ui.camp.consume(ui,e):return
+		if not ui.library.tracking and ui.lineup_drag.source<0 and not ui.lineup_drag.sliding and not duel.in_room and ui.camp.consume(ui,e):return
 		if ui.library.consume(e):return
 		if ui.lineup_drag.consume(e):return
 	if screen!="battle":
@@ -738,7 +802,7 @@ func _dispatch_input(e):
 				drag="map"
 				pan_map(e.position.x)
 			elif e.position.y<UI.BOTTOM:drag="field"
-	if e is InputEventMouseMotion and held=="mouse" and not is_same(ui.at(e.position),b.allowed.find(b.selected[0])):
+	if e is InputEventMouseMotion and held=="mouse" and not is_same(ui.at(e.position),duel.held_slot if b.duel else b.allowed.find(b.selected[0])):
 		release_order()
 	if e is InputEventMouseMotion and not drag.is_empty() and not pause and not result:
 		if drag=="map":pan_map(e.position.x)
@@ -752,6 +816,10 @@ func _dispatch_input(e):
 			return
 		if result:
 			if ui.report.age<.30:return
+			if b.duel:
+				if e.keycode==KEY_ESCAPE:handle("lanback")
+				elif e.keycode in [KEY_ENTER,KEY_SPACE]:handle("lanagain")
+				return
 			if e.keycode in [KEY_ENTER,KEY_SPACE]:handle("next" if b.won==0 and tower.can_play(b.level+1) else "reset")
 			elif e.keycode==KEY_ESCAPE:navigate("stages" if b.won==0 else "prepare")
 			return
@@ -779,7 +847,7 @@ func on_event(kind,s,other,value):
 	land.grass_event(kind,s,seconds,other)
 	match kind:
 		"spawn":
-			if not s.summoned and s.team==0:ui.orders.deploy(b,s.type)
+			if not s.summoned and s.team==b.local_side:ui.orders.deploy(b,s.type)
 			spawn(s)
 		"summon_pop","wisp_mist":
 			var at=Vector2(s.x,s.y)
@@ -804,7 +872,7 @@ func on_event(kind,s,other,value):
 		"evolve":
 			sprites[s.id].evolved_at=s.age
 			add_fx(kind,s,null,.72,1)
-			if not s.team and seconds>toast_limit:
+			if s.team==b.local_side and seconds>toast_limit:
 				note("小雪怪进化为狂暴雪怪！")
 				toast_limit=seconds+4.
 		"hit":
@@ -871,11 +939,11 @@ func on_event(kind,s,other,value):
 			fx_push(kind,origin,s,value,s.team,-s.dir)
 		"chain":cast_spell(s,other,0.,value)
 		"siege":
-			if s.team:alert_time=2.2
+			if s.team!=b.local_side:alert_time=2.2
 			crystal_contact(s,value)
 		"defend":add_fx("guard",s,null,.24)
 		"boost":
-			if s.team==1 and s.id%3==0:add_fx(kind,s,null,.65,value)
+			if s.team!=b.local_side and s.id%3==0:add_fx(kind,s,null,.65,value)
 		"dash":
 			sprites[s.id].launch_dash(other)
 
@@ -1024,14 +1092,17 @@ func tick():
 	seconds+=Battle.STEP
 	warband.advance(Battle.STEP)
 	alert_time-=Battle.STEP
+	if b.duel:duel.step(self)
 	b.advance()
+	if b.duel:duel.after_step(b)
 	if b.won>=0:
+		if b.duel:duel.finish()
 		cancel_aim()
 		touch.cancel(self)
 		release_order()
 		result=true
 		ui.test_bar.opened=false
-		if b.won==0:save_error=not tower.win()
+		if not b.duel and b.won==0:save_error=not tower.win()
 		stop_sounds()
 		ui.report.age=0.
 		if b.towers.has(0):
@@ -1041,7 +1112,7 @@ func tick():
 				set_scroll(base.position.x-800.)
 			ui.report.age=-ui.report.BREAK_LEAD
 			sound("break")
-		sound(["victory","defeat","draw"][b.won])
+		sound("draw" if b.won==2 else ("victory" if b.won==b.local_side else "defeat"))
 	for i in range(fallen.size()-1,-1,-1):
 		var progress=(seconds-fallen[i][1])/fallen[i][0].fall_time
 		if progress>=1.:
@@ -1107,6 +1178,7 @@ func update_battle_clock():
 
 func _process(delta):
 	if check:return
+	duel.poll(self)
 	var duck=not mute and Time.get_ticks_msec()<sfx.duck_until
 	if result:music.target=-20. if not mute else -6.
 	elif pause or settings_open:music.target=-8.
@@ -1129,6 +1201,9 @@ func _process(delta):
 		if screen=="world" and not settings_open:ui.world.update(ui,delta)
 		if screen in ["prepare","stages","world"] or show_fps:ui.queue_redraw()
 		return
+	if b.duel and not duel.live:
+		duel.loaded(self)
+		if not duel.live:return
 	if not pause and countdown>0:
 		warm_up()
 		var previous=ceili(countdown)
@@ -1148,10 +1223,16 @@ func _process(delta):
 			set_scroll(scroll+delta*1020.*(float(Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_LEFT))))
 		accumulator+=minf(delta,.16)*rate
 		var advanced=0.
-		while accumulator>=Battle.STEP:
+		if b.local_side and duel.frames.size()>2:
+			accumulator=maxf(accumulator,minf(duel.frames.size(),8)*Battle.STEP)
+		while accumulator>=Battle.STEP and not result:
+			if b.local_side and (duel.frames.is_empty() or duel.link.error!=""):
+				accumulator=Battle.STEP
+				break
 			tick()
 			accumulator-=Battle.STEP
 			advanced+=Battle.STEP
+		if result:accumulator=0.
 		update_battle_clock()
 		if advanced>0.:render_units(advanced)
 		var alpha=accumulator/Battle.STEP

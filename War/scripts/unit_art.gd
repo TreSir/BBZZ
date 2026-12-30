@@ -52,7 +52,7 @@ func portrait_region(id):
 	return Rect2(Vector2.ZERO,portrait_texture(id).get_size())
 
 func portrait_back(shape,well,unit):
-	if unit<13:return
+	if unit not in [13,14]:return
 	var base=Color(["27598b","64532d","175269"][unit-13])
 	var colors=PackedColorArray()
 	for p in shape:
@@ -81,8 +81,7 @@ func portrait_frame(r:Rect2,hot:bool,unit:int,window_height=0):
 	var source=portrait_texture(unit)
 	var ratio=minf(source.get_width()/well.size.x,source.get_height()/well.size.y)
 	portrait_back(poly,well,unit)
-	var center=Vector2(.5,.58) if unit==15 else Vector2(.5,.5)
-	if unit==15:ratio*=.84
+	var center=Vector2(.5,.5)
 	for point in poly:
 		uv.append(center+(point-well.get_center())*ratio/source.get_size())
 	draw_colored_polygon(poly,Color.WHITE,uv,source)
@@ -102,9 +101,6 @@ func focus_portrait(well:Rect2,unit:int,t:float,focus:float):
 	var ratio=minf(source.get_width()/well.size.x,source.get_height()/well.size.y)/zoom
 	var shift=Vector2(.014*sin(t*2.4),.013*cos(t*3.3+unit))*focus
 	portrait_back(shape,well,unit)
-	if unit==15:
-		ratio*=.84
-		shift.y+=.08
 	for at in shape:uv.append(Vector2(.5,.5)+shift+(at-well.get_center())*ratio/source.get_size())
 	draw_colored_polygon(shape,Color.WHITE,uv,source)
 	var hue=accent(unit)

@@ -42,7 +42,7 @@ func setup(owner_ui):
 	window.add_child(self)
 
 func paint_camp():
-	var key=ui.Tower.terrain_key(ui.game.tower.level)
+	var key="meadow" if ui.game.duel.in_room else ui.Tower.terrain_key(ui.game.tower.level)
 	if key=="forge" or key=="aerie":
 		back.draw_texture_rect_region(REALM_CAMPS,Rect2(0,0,1600,900),Rect2(0,2 if key=="forge" else 629,1254,623))
 	else:back.draw_texture_rect(SPRING_CAMP if key=="meadow" else CAMP,Rect2(0,0,1600,900),false)

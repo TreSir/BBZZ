@@ -33,8 +33,8 @@ func clear(b):
 	costs.clear()
 	payout.clear()
 	gains.clear()
-	last_income=b.income[0]
-	last_food=b.left[0]
+	last_income=b.income[b.local_side]
+	last_food=b.left[b.local_side]
 	hide()
 
 func hide():
@@ -45,9 +45,9 @@ func deploy(b,id):
 	if i<0:return
 	if age[i]>=.17:age[i]=0.
 	var d=Rules.UNITS[id]
-	var gain=b.income[0]-last_income
-	last_income=b.income[0]
-	last_food=b.left[0]
+	var gain=b.income[b.local_side]-last_income
+	last_income=b.income[b.local_side]
+	last_food=b.left[b.local_side]
 	# Keep a single legible running total during a rapid sequence of purchases.
 	if costs.is_empty() or costs[0]>.62:costs=[0.,0,0,0]
 	costs[0]=0.
@@ -56,17 +56,17 @@ func deploy(b,id):
 	costs[3]-=d.food
 
 func payday(b,amount):
-	payout.collect(amount,maxi(0,b.left[0]-last_food))
+	payout.collect(amount,maxi(0,b.left[b.local_side]-last_food))
 	gains=[-payout.FLIGHT,payout.gold,0,payout.food]
-	last_food=b.left[0]
-	last_income=b.income[0]
+	last_food=b.left[b.local_side]
+	last_income=b.income[b.local_side]
 	costs.clear()
 
 func advance(ui,b,dt):
 	clock+=dt
 	payout.advance(ui.game.sfx,dt)
 	var hot=ui.at(ui.mouse)
-	var selected=b.allowed.find(b.selected[0]) if b.pressed else -1
+	var selected=b.allowed.find(b.selected[b.local_side]) if b.pressed else -1
 	var sum=0.
 	for i in Rules.SLOTS:
 		age[i]+=dt
@@ -87,7 +87,7 @@ func paint(ui,b):
 	var offset=ui.game.transition.bottom
 	for slot in Rules.SLOTS:
 		var w=widths[slot]
-		var down=slot<b.allowed.size() and b.pressed and b.selected[0]==b.allowed[slot]
+		var down=slot<b.allowed.size() and b.pressed and b.selected[b.local_side]==b.allowed[slot]
 		var height=clampf(143.+(w-PITCH)*.75,133.,154.)
 		var kick=sin(minf(age[slot]/.24,1.)*PI)*8.
 		var face=height*82./133.
@@ -107,8 +107,8 @@ func paint(ui,b):
 			node.material.set_shader_parameter("hover",zoom[slot])
 			node.material.set_shader_parameter("phase",clock)
 			node.material.set_shader_parameter("accent",ui.accent(b.allowed[slot]) if slot<b.allowed.size() else ui.AQUA)
-			node.material.set_shader_parameter("held",down and b.affordable(0,b.selected[0]))
-			node.material.set_shader_parameter("charge",1.-b.cooldown[0]/b.repeat_span)
+			node.material.set_shader_parameter("held",down and b.affordable(b.local_side,b.selected[b.local_side]))
+			node.material.set_shader_parameter("charge",1.-b.cooldown[b.local_side]/b.repeat_span)
 
 func draw_deltas(ui):
 	for row in [gains,costs]:

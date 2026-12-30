@@ -22,6 +22,8 @@ var tech_active=false
 var crest:ColorRect
 var ghost:Sprite2D
 var ailments:=-1
+const WISP_SHADER=preload("res://fx/skills/lynx_wisp.gdshader")
+const WISP_FLOW=preload("res://fx/skills/yeti/ice_flow.tres")
 const WISP_ART=preload("res://art/characters/15_萤灯灵猫/晶光小偶.png")
 var ghost_at:float
 var s:RULES.Soldier
@@ -205,7 +207,8 @@ var last_feet:=Vector3.INF
 
 func material_for(head):
 	var m=ShaderMaterial.new()
-	m.shader=COAT
+	m.shader=WISP_SHADER if s.summoned else COAT
+	if s.summoned:m.set_shader_parameter("flow",WISP_FLOW)
 	m.set_shader_parameter("tint",float(s.team))
 	m.set_shader_parameter("tuft",float(head))
 	m.set_shader_parameter("offset",s.id*.63)
@@ -230,7 +233,6 @@ func setup(unit):
 	var pack=Characters.SETS[s.type]
 	if s.summoned:
 		art.texture=WISP_ART
-		art.material.set_shader_parameter("spirit",1.)
 	elif s.type in [2,10]:
 		rig=pack.model.instantiate()
 		body.add_child(rig)
@@ -359,6 +361,7 @@ func reuse(unit):
 	ailments=-1
 	last_feet=Vector3.INF
 	for m in materials:
+		if s.summoned:m.set_shader_parameter("offset",s.id*.63)
 		m.set_shader_parameter("fire",0.)
 		m.set_shader_parameter("ice",0.)
 		m.set_shader_parameter("flash",0.)

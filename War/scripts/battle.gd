@@ -184,6 +184,39 @@ var route_index=0
 var cannons=[]
 var allowed=Tower.DEFAULT.duplicate()
 var automatic_enemy=true
+var duel=false
+var local_side=0
+var squads=[[],[]]
+var holding=[false,false]
+
+func configure_duel(side:int,rosters:Array,keys:Array,match_seed:int):
+	duel=true
+	automatic_enemy=false
+	local_side=side
+	level=7
+	squads=rosters.duplicate(true)
+	allowed=squads[side]
+	for t in 2:equip_leader(t,keys[t],[])
+	legion_skill=leaders[side]
+	rng.seed=match_seed
+
+func duel_order(side:int,kind:String,arg:int=0,y:int=0):
+	if not duel or not wave or won>=0:return false
+	match kind:
+		"up":holding[side]=false
+		"down":
+			if not squads[side].has(arg):return false
+			selected[side]=arg
+			holding[side]=true
+			cooldown[side]=0.
+			recruit(side)
+			if cooldown[side]>0.:cooldown[side]=HOLD_DELAY
+		"cast":
+			return cast(side,leaders[side],Vector2(arg,y) if arg>=0 else Vector2.INF)
+		_:return false
+	pressed=holding[local_side]
+	if side==local_side and kind=="down":repeat_span=HOLD_DELAY
+	return true
 var enemy_strength=1.
 var ai_timer=0.
 var evolved=[0,0]
@@ -274,7 +307,7 @@ func payday():
 	ai_timer=0.
 	route_index=0
 	combat_event.emit("payday",null,null,wave)
-	event.emit("pay",null,null,income[0])
+	event.emit("pay",null,null,income[local_side])
 
 func think():
 	# A visible, per-stage tactic. Never inspect the player's selected slot.
@@ -288,12 +321,18 @@ func think():
 
 func recruit(t):
 	var k=selected[t]
-	if (t==0 and (not pressed or k not in allowed)) or cooldown[t]>.00001 or not affordable(t,k):return
+	if duel:
+		if not holding[t] or k not in squads[t]:return
+	elif t==0 and (not pressed or k not in allowed):return
+	if cooldown[t]>.00001 or not affordable(t,k):return
 	var data=UNITS[k]
 	gold[t]-=data.cost
 	left[t]-=data.food
 	income[t]=mini(MAX_INCOME,income[t]+data.gain)
-	if t==0:
+	if duel:
+		if t==local_side:repeat_span=TRAIN
+		cooldown[t]+=TRAIN
+	elif t==0:
 		repeat_span=TRAIN
 		cooldown[t]+=TRAIN
 	else:cooldown[t]=ENEMY_TRAIN
@@ -974,13 +1013,13 @@ func advance():
 		shout[t]=maxf(0.,shout[t]-dt)
 		# Carry the fractional interval across simulation ticks while holding.
 		# Never bank missed orders when unaffordable or after releasing.
-		if t==0 and pressed and cooldown[t]>0.:
+		if (holding[t] if duel else t==0 and pressed) and cooldown[t]>0.:
 			cooldown[t]-=dt
 		else:cooldown[t]=maxf(0.,cooldown[t]-dt)
 		if t==1 and automatic_enemy and cooldown[t]<=.00001 and ai_timer<=0:
 			think()
 			ai_timer=.4
-		if t==0 or automatic_enemy:recruit(t)
+		if duel or t==0 or automatic_enemy:recruit(t)
 		cooldown[t]=maxf(0.,cooldown[t])
 		defense[t]-=dt
 		if defense[t]<=0:

@@ -22,7 +22,7 @@ const AREAS=[Rect2(176,213,384,554),Rect2(608,213,384,554),Rect2(1040,213,384,55
 const HOVER_SCALE=1.085
 var hover=[0.,0.,0.]
 var landing=[0.,0.,0.]
-const COMMANDS=["climb","",""]
+const COMMANDS=["climb","duel",""]
 var layer=TextureRect.new()
 var cards=[]
 
@@ -144,7 +144,7 @@ func _draw():
 		label(p.x,y-140,["爬塔远征","竞技对决","剧情冒险"][i],32,SEPIA,true)
 		if active:
 			action_face(Rect2(p.x-130,y-103,260,66),hot)
-			label(p.x,y-60,"进入地图",29,PEARL,true,true,4)
+			label(p.x,y-60,"局域网对战" if i==1 else "进入地图",29,PEARL,true,true,4)
 		else:
 			recess(Rect2(p.x-127,y-103,254,66))
 			padlock(Vector2(p.x-75,y-70),DIM)

@@ -17,7 +17,7 @@ func update(actors):
 	for actor in actors:
 		if not actor.visible:continue
 		var s=actor.s
-		if s.team!=0 or s.dead:continue
+		if s.dead:continue
 		var mode=0
 		var left=s.buff
 		if s.barrier>0. or s.barrier_flash>0.:

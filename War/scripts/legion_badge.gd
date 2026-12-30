@@ -125,7 +125,7 @@ func selector(ui):
 
 func paint(ui,b):
 	var skill=b.LEGION_SKILLS[b.legion_skill]
-	var ready=b.wave>0 and b.shout[0]<=.00001
+	var ready=b.wave>0 and b.shout[b.local_side]<=.00001
 	var focus=smoothstep(0.,1.,hover)
 	var down=sin(PI*clampf(press_age/.112,0.,1.))
 	var bounce=sin(PI*clampf((press_age-.112)/.17,0.,1.))
@@ -141,8 +141,8 @@ func paint(ui,b):
 	ui.draw_arc(p,r,0,TAU,64,ui.AMBER.lerp(ui.PEARL,focus),3.*zoom,true)
 	if not ready:
 		ui.draw_circle(p,r-1,Color("1c0b08a8"),true,-1,true)
-		ui.draw_arc(p,r+2,-PI*.5,TAU*(1.-b.shout[0]/skill.cooldown)-PI*.5,72,ui.PEARL,3,true)
-		ui.label(p.x,p.y+roundf(12.*zoom),str(ceili(b.shout[0])),roundi(35.*zoom),ui.LIGHT,true,true,6)
+		ui.draw_arc(p,r+2,-PI*.5,TAU*(1.-b.shout[b.local_side]/skill.cooldown)-PI*.5,72,ui.PEARL,3,true)
+		ui.label(p.x,p.y+roundf(12.*zoom),str(ceili(b.shout[b.local_side])),roundi(35.*zoom),ui.LIGHT,true,true,6)
 	if flame.visible:
 		flame.position=p-Vector2(84,148)+ui.game.transition.bottom
 		flame.material.set_shader_parameter("palette",0 if b.legion_skill=="rally" else (1 if b.legion_skill in ["ward","bastion"] else 2))

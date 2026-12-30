@@ -63,7 +63,7 @@ func _process(dt):
 		queue_redraw()
 	if game.screen=="prepare" and not game.settings_open:
 		camp.advance(dt,preview)
-		camp.scroll(dt,self)
+		if not game.duel.in_room:camp.scroll(dt,self)
 		camp.update_showcase(self)
 		lineup_drag.advance(dt)
 	report.age=report.age+dt if game.result else 0.
@@ -195,9 +195,6 @@ func face(i,x,y,w,h):
 	var region=portrait_region(i)
 	var crop=Vector2(region.size.x,minf(region.size.y,region.size.x*h/w))
 	var center=region.get_center()
-	if i==15:
-		center.y+=region.size.y*.08
-		crop*=.84
 	var well=Rect2(x,y,w,h)
 	if i>=13:portrait_back(corners(well,1.),well,i)
 	draw_texture_rect_region(portrait_texture(i),well,Rect2(center-crop*.5,crop))
@@ -219,24 +216,29 @@ func nav(key,x,y,w,msg):
 func stages():
 	expedition.paint(self)
 
+const LanMenu=preload("res://scripts/lan_menu.gd")
 func prepare():
 	var t=game.tower
 	var data=Tower.stage(t.level)
 	plaque(Rect2(78,88,179,65))
 	label(167,131,"兵种库",29,SEPIA,true)
 	plate(Rect2(276,110,157,39),TIMBER,9.,2.)
-	sprite_button("stages","back",Rect2(23,8,75,75))
+	sprite_button("lanback" if game.duel.in_room else "stages","back",Rect2(23,8,75,75))
 	var drop=roundf(-68.*game.transition.settle(.14,.35))
 	plaque(Rect2(117,12+drop,257,66))
 	label(245,58+drop,"出战准备",34,SEPIA,true)
-	var cap=Tower.capacity(t.level)
-	sprite_button("title","home",Rect2(1440,11,64,64))
+	var cap=Tower.SLOTS if game.duel.in_room else Tower.capacity(t.level)
+	if not game.duel.in_room:sprite_button("title","home",Rect2(1440,11,64,64))
 	sprite_button("settings","gear",Rect2(1518,11,63,62))
 	label(354,136,"共 %d 种"%library.catalog.size(),19,PEARL,true)
 	library.tabs()
 	library.queue_redraw()
-	camp.briefing(self,data,t.level)
-	camp.scenery(self,Tower.terrain_key(t.level))
+	if game.duel.in_room:
+		LanMenu.briefing(self)
+		camp.scenery(self,"meadow")
+	else:
+		camp.briefing(self,data,t.level)
+		camp.scenery(self,Tower.terrain_key(t.level))
 	display_idle(preview)
 	if preview>=0 and not models.has(preview):
 		var pack=Characters.SETS[preview]
@@ -258,14 +260,16 @@ func prepare():
 	art("helmet",Rect2(75,690,43,46))
 	label(139,723,"出战阵容  %d / %d"%[mini(t.roster.size(),cap),cap],30,LIGHT,false,true,5)
 	lineup_drag.paint()
-	primary("challenge",Rect2(1181,750+roundf(86.*game.transition.settle(.245,.32)),380,126),"开始挑战")
+	if game.duel.in_room:
+		primary("lanready",Rect2(1181,750,380,126),"取消准备" if game.duel.ready[game.duel.side] else "准备就绪")
+	else:primary("challenge",Rect2(1181,750+roundf(86.*game.transition.settle(.245,.32)),380,126),"开始挑战")
 	if lineup_drag.dragging:
 		preset_controls()
 		lineup_drag.ghost()
 		return
 	var msg=game.toast if game.ttl>0 else ""
 	if game.pending_unit>=0:msg="点击下方头像，换上"+Rules.UNITS[game.pending_unit].name
-	if camp.panel.has_point(mouse):msg=data.intel
+	if not game.duel.in_room and camp.panel.has_point(mouse):msg=data.intel
 	preset_controls()
 	if not presets_open and boxes.get("save_%d"%preset,Rect2()).has_point(mouse) and msg=="":msg="保存兵种和指挥官到"+PRESET_NAMES[preset]
 	if msg!="" and not presets_open and not legion.opened:
@@ -406,7 +410,9 @@ func notice(x,y,msg,size=20,col=PEARL):
 func header():
 	Trim.stamp(self,trim_texture,Trim.TOP,Vector2.ZERO)
 	label(114,91,"%02d:%02d"%[int(b.elapsed/60),int(b.elapsed)%60],23,LIGHT,true)
-	label(160,42,"第 %d 关 · %s"%[game.tower.level,Tower.stage(game.tower.level).title],24,SEPIA,true)
+	var heading="第 %d 关 · %s"%[game.tower.level,Tower.stage(game.tower.level).title]
+	if b.duel:heading="红方  ·  右侧出兵" if b.local_side else "蓝方  ·  左侧出兵"
+	label(160,42,heading,24,SEPIA,true)
 	for side in 2:
 		var hp=Rect2(897 if side else 518,31,185,19)
 		gauge(hp,float(b.towers[side])/Rules.BASE,RED if side else BLUE,side==1)
@@ -415,7 +421,9 @@ func header():
 	label(800,32,"军 饷",20,PEARL,true)
 	label(800,65,"%d 秒"%ceili(b.remaining),30,GOLD,true,true,3)
 	gauge(Rect2(742,76,116,7),b.remaining/Rules.PERIOD,AMBER)
-	if game.pause and not game.settings_open:
+	if b.duel:
+		button("lanquit",Rect2(1336,13,170,61),"确认认输" if game.duel.confirm_until>Time.get_ticks_msec() else "认输",TIMBER,COAL,PEARL,22)
+	elif game.pause and not game.settings_open:
 		button("prepare",Rect2(1284,17,78,54),"备战",STEEL,LIGHT,DIM,18)
 		button("reset",Rect2(1366,17,78,54),"重开",STEEL,LIGHT,DIM,18)
 	else:
@@ -430,11 +438,11 @@ func header():
 			draw_colored_polygon([p+Vector2(0,-11),p+Vector2(13,0),p+Vector2(0,11)],ink)
 		label(1404,53,"%d×"%game.rate,24,ink,true,true,4)
 	var paused=game.pause and (not game.settings_open or game.was_paused)
-	sprite_button("pause","resume" if paused else "pause",Rect2(1448,7,72,74))
+	if not b.duel:sprite_button("pause","resume" if paused else "pause",Rect2(1448,7,72,74))
 	sprite_button("settings","settings",Rect2(1524,7,72,74))
 	var line=244 if test_bar.opened else 127
 	if game.alert_time>0:notice(339,line,"我方水晶正在受击",21,PEARL)
-	if b.shout[1]>40.:notice(1260,line,"敌军发动战吼",21,PEARL)
+	if not b.duel and b.shout[1]>40.:notice(1260,line,"敌军发动战吼",21,PEARL)
 	if b.elapsed>=540:notice(800,line+91,"距终局 %d 秒"%ceili(600.-b.elapsed))
 
 func card(slot):
@@ -447,16 +455,16 @@ func card(slot):
 			art("lock",Rect2(21,45,40,40))
 		return
 	var d=Rules.UNITS[i]
-	var down=b.pressed and b.selected[0]==i
+	var down=b.pressed and b.selected[b.local_side]==i
 	focus_portrait(Rect2(5,5,72,71),i,orders.clock,orders.zoom[slot])
 	if down or orders.zoom[slot]>.4:trace(r.grow(-1),10.,accent(i),2.5)
-	if b.history[0][i]:
-		label(x+55,71,"×%d"%b.history[0][i],15,LIGHT,true,true,5)
+	if b.history[b.local_side][i]:
+		label(x+55,71,"×%d"%b.history[b.local_side][i],15,LIGHT,true,true,5)
 	if down:draw_rect(Rect2(x+8,77,66,2),PAPER)
-	if down and b.affordable(0,i):
-		draw_rect(Rect2(x+8,75,66*(1.-b.cooldown[0]/b.repeat_span),4),GOLD)
+	if down and b.affordable(b.local_side,i):
+		draw_rect(Rect2(x+8,75,66*(1.-b.cooldown[b.local_side]/b.repeat_span),4),GOLD)
 	label(x+41,97,d.name,14 if i==5 else 17,SEPIA,true)
-	label(x+53,122,str(d.cost),19,SEPIA if b.gold[0]>=d.cost else Color("9b4b33"),true)
+	label(x+53,122,str(d.cost),19,SEPIA if b.gold[b.local_side]>=d.cost else Color("9b4b33"),true)
 
 # A shared antialiased dot batches the minimap instead of tessellating
 # hundreds of tiny circles each time a unit moves.
@@ -511,7 +519,7 @@ func footer():
 			icon_rect=icon_rect.grow(5.*pulse)
 		art(["coins","income","population"][i],icon_rect)
 		label(74,y+27,["金币","下次收入","人口"][i],19,LIGHT,false,true,4)
-		var value=[str(b.gold[0]),"+"+str(b.income[0]),"%d/%d"%[b.left[0],Rules.FOOD]][i]
+		var value=[str(b.gold[b.local_side]),"+"+str(b.income[b.local_side]),"%d/%d"%[b.left[b.local_side],Rules.FOOD]][i]
 		var size=18 if value.length()>5 else (21 if value.length()>4 else 24)
 		var ink=[GOLD,Color("93df80"),LIGHT][i]
 		label(200,y+28-roundf(pulse*3.),value,size+roundi(3.*pulse),ink.lerp(Color.WHITE,pulse),true,true,4)
@@ -519,8 +527,8 @@ func footer():
 	boxes["act"]=legion.AREA
 	legion.paint(self,b)
 	minimap()
-	if b.pressed and not b.affordable(0,b.selected[0]):
-		notice(800,616,"本轮人口不足" if b.left[0]<Rules.UNITS[b.selected[0]].food else "金币不足")
+	if b.pressed and not b.affordable(b.local_side,b.selected[b.local_side]):
+		notice(800,616,"本轮人口不足" if b.left[b.local_side]<Rules.UNITS[b.selected[b.local_side]].food else "金币不足")
 	if game.ttl>0 and not game.result and not game.pause:
 		var toast_y=294 if test_bar.opened else (206 if b.encounter else 183)
 		if orders.payout.age<.98:toast_y+=48
@@ -576,7 +584,7 @@ func unit_info(k,unit,x,y):
 	var title="狂暴雪怪" if evolved else d.name
 	if unit and b.encounter and unit==b.encounter.unit:title=b.encounter.title
 	label(x+112,y+47,title,26,PEARL)
-	if unit:label(x+462,y+46,"敌方" if unit.team else "我方",18,Color("ff9b84") if unit.team else Color("80ceff"),true)
+	if unit:label(x+462,y+46,"敌方" if unit.team!=b.local_side else "我方",18,Color("ff9b84") if unit.team else Color("80ceff"),true)
 	label(x+113,y+79,"战术定位",17,DIM)
 	label(x+194,y+80,Rules.Units.ROLES[d.role],20,GOLD)
 	art("heavy_armor" if d.armor=="heavy" else "light_armor",Rect2(x+284,y+59,24,24))
@@ -586,8 +594,8 @@ func unit_info(k,unit,x,y):
 	if not unit and game.screen=="prepare" and not str(at(mouse)).begins_with("intel_"):
 		var profile=legion.LEADERS[game.tower.equipped()]
 		if profile.has("modifier"):stats=Rules.Units.modifiers(k,0,[profile.modifier])
-	elif not unit and game.screen=="battle" and not b.stat_cache[0].is_empty():
-		stats=b.stat_cache[0][k]
+	elif not unit and game.screen=="battle" and not b.stat_cache[b.local_side].is_empty():
+		stats=b.stat_cache[b.local_side][k]
 	var hp_text="%d / %d"%[ceili(unit.hp),unit.cap] if unit else str(roundi(d.hp*stats.health))
 	var power=(unit.strength if unit else stats.damage)*(Rules.Units.PERKS.evolve_power if evolved else 1.)
 	var speed=(1.35 if unit and unit.buff>0 else 1.)*(Rules.Units.PERKS.evolve_speed if evolved else 1.)
@@ -741,7 +749,7 @@ func tactical_overlay():
 	draw_circle(p,radius,Color(AQUA,.12))
 	draw_arc(p,radius,0,TAU,72,AQUA,3.,true)
 	draw_circle(p,6.,PEARL)
-	for s in b.team[0]:
+	for s in b.team[b.local_side]:
 		var pos=Vector2(s.x,s.y)
 		if not s.dead and pos.distance_to(center)<=radius:
 			draw_arc(pos-Vector2(game.cam_display,0.),27.,0,TAU,40,GOLD,3.,true)
@@ -754,7 +762,7 @@ func _draw():
 	legion.flame.visible=game.screen=="battle" and not game.result and not game.settings_open
 	modes.visible=game.screen=="modes"
 	library.back.visible=game.screen=="prepare"
-	camp.sign.visible=library.back.visible
+	camp.sign.visible=library.back.visible and not game.duel.in_room
 	if not library.back.visible:
 		camp.spot.hide()
 		display_idle(-1)
@@ -762,11 +770,15 @@ func _draw():
 	match game.screen:
 		"title":summit.controls(self)
 		"modes":modes.draw_menu(self)
+		"lan":LanMenu.paint(self)
 		"world":world.paint(self)
 		"stages":stages()
 		"prepare":
 			prepare()
 			legion.selector(self)
+			if game.duel.in_room and game.duel.ready[game.duel.side]:
+				draw_rect(Rect2(0,80,1600,650),Color("140d1844"))
+				notice(800,434,"已准备，等待对方",30,PEARL)
 			var inspecting=not library.tracking or (game.touch.holding() and not library.dragging)
 			if not legion.opened and not presets_open and not game.settings_open and inspecting and not camp.dragging and lineup_drag.source<0 and not lineup_drag.sliding:tip()
 		"battle":

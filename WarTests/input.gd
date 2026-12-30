@@ -151,19 +151,23 @@ func test():
 		game.ui.mouse=game.ui.modes.AREAS[i].get_center()
 		await create_timer(.23).timeout
 		expect(cards[i].size.x>size.x*1.07,"card zoom %d"%i)
-		if i>0:expect(game.ui.at(game.ui.mouse)==null,"locked hover")
+		if i==2:expect(game.ui.at(game.ui.mouse)==null,"locked hover")
 	game.ui.mouse=Vector2.ZERO
 	await create_timer(.22).timeout
 	for card in cards:expect(card.size==size,"zoom settles")
 	for i in 3:
-		expect(cards[i].material.get_shader_parameter("locked")==bool(i),"mode lock state %d"%i)
+		expect(cards[i].material.get_shader_parameter("locked")==(i==2),"mode lock state %d"%i)
 		cards[i].material.set_shader_parameter("locked",false)
 	await shot("colors")
-	for i in 3:cards[i].material.set_shader_parameter("locked",i!=0)
+	for i in 3:cards[i].material.set_shader_parameter("locked",i==2)
 	await shot("locked")
-	click(818,450)
 	click(1264,465)
-	expect(game.screen=="modes" and game.ui.at(Vector2(818,450))==null and game.ui.at(Vector2(1264,465))==null,"locked modes")
+	expect(game.screen=="modes" and game.ui.at(Vector2(818,450))=="duel" and game.ui.at(Vector2(1264,465))==null,"only story is locked")
+	click(818,450)
+	await shot("lan")
+	expect(game.screen=="lan","LAN lobby")
+	press(KEY_ESCAPE)
+	await shot("mode-return")
 	click(59,58)
 	await process_frame
 	await RenderingServer.frame_post_draw
