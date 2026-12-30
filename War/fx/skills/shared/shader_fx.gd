@@ -6,6 +6,7 @@ extends RefCounted
 # contention across pooled instances. Safe for pause, slow-mo, 2x, and scrubbing.
 
 const SHADERS = {
+	"mammoth": preload("res://fx/skills/mammoth.gdshader"),
 	"porcupine": preload("res://fx/skills/porcupine.gdshader"),
 	"ice_rush": preload("res://fx/skills/yeti/ice_rush.gdshader"),
 	"ice_chips": preload("res://fx/skills/yeti/ice_chips.gdshader"),
@@ -80,10 +81,11 @@ func _material(shader_key: String, style: int, layer_mode: float) -> ShaderMater
 		mat.set_shader_parameter("style", float(style))
 	if shader_key in ["ice_rush","ice_lens"]:
 		mat.set_shader_parameter("flow", preload("res://fx/skills/yeti/ice_flow.tres"))
-	if shader_key in ["ice_rush","ice_chips"]:
+	if shader_key in ["ice_rush","ice_chips","mammoth"]:
 		mat.set_shader_parameter("density", preload("res://fx/skills/yeti/ice_density.tres"))
+	if shader_key in ["ice_rush","ice_chips"]:
 		mat.set_shader_parameter("layer_mode", layer_mode)
-	if shader_key in ["yeti_matter", "yeti_pressure"]:
+	if shader_key in ["mammoth", "yeti_matter", "yeti_pressure"]:
 		mat.set_shader_parameter("atlas", preload("res://fx/skills/yeti/yeti_elements.jpg"))
 	if shader_key=="yeti_matter":
 		mat.set_shader_parameter("sweep", preload("res://fx/skills/yeti/yeti_sweep.png"))

@@ -2,7 +2,12 @@ extends RefCounted
 # Room lifecycle and lockstep are independent of discovery and TCP framing.
 const Battle=preload("res://scripts/battle.gd")
 const Link=preload("res://scripts/lan_link.gd")
-const VERSION="BBZZ-2"
+const VERSION="BBZZ-3"
+const VOTE_MS=12000
+var vote_id=0
+var requester=-1
+var deadline=0
+var freeze_at=-1
 var link=Link.new()
 var phase="off"
 var side=0
@@ -33,6 +38,7 @@ var in_room:bool:
 	get:return phase in ["camp","play","end"]
 
 func leave():
+	reset_vote()
 	link.close()
 	phase="off"
 	frames.clear()
@@ -63,6 +69,13 @@ func fail(g,reason):
 
 func action(g,cmd:String):
 	match cmd:
+		"lanresume":
+			if g.pause:pause_button(g)
+		"lanaccept","landecline","lanwithdraw":
+			if requester<0 or (cmd=="lanwithdraw")!=(requester==side):return
+			var answer="yes" if cmd=="lanaccept" else "no"
+			if side:link.send(answer+" "+str(vote_id))
+			else:resolve_vote(g,answer)
 		"duel":browse(g)
 		"lanback","lancancel":
 			if phase=="browse":
@@ -145,6 +158,8 @@ func try_start(g):
 	start(g)
 
 func start(g):
+	reset_vote()
+	vote_id=0
 	phase="play"
 	received=0
 	frames.clear()
@@ -169,6 +184,63 @@ func loaded(g):
 		live=true
 		g.count_beat()
 
+func reset_vote():
+	requester=-1
+	deadline=0
+	freeze_at=-1
+
+func pause_button(g):
+	if phase!="play" or not live or not g.b.wave:return
+	if g.pause:
+		if side:link.send("resume "+str(vote_id))
+		else:resume(g)
+	elif requester<0 and freeze_at<0:
+		if side:link.send("ask "+str(vote_id))
+		else:offer(g,0)
+
+func show_vote(g,who):
+	vote_id+=1
+	requester=who
+	deadline=Time.get_ticks_msec()+VOTE_MS
+	g.ui.queue_redraw()
+
+func offer(g,who):
+	show_vote(g,who)
+	link.send("offer %d %d"%[vote_id,who])
+
+func dismiss(g,reason):
+	if reason=="expired":g.note("暂停申请已超时")
+	elif requester==side:g.note("对方拒绝了暂停")
+	else:g.note("对方撤回了暂停申请")
+	reset_vote()
+	g.ui.queue_redraw()
+
+func resolve_vote(g,answer):
+	if Time.get_ticks_msec()>=deadline:answer="expired"
+	if answer!="yes":
+		link.send(answer+" "+str(vote_id))
+		dismiss(g,answer)
+		return
+	# The marker follows the last numbered frame on the same TCP stream.
+	freeze_at=g.b.ticks
+	requester=-1
+	link.send("freeze %d %d"%[vote_id,freeze_at])
+	# Discard uncommitted input. Release both held slots on the first resumed
+	# frame, including when freeze and resume arrive in one TCP read.
+	pending=[["up,-1,-1"],["up,-1,-1"]]
+	freeze(g)
+
+func freeze(g):
+	g.ui.test_bar.cancel_hold()
+	g.ui.test_bar.opened=false
+	g.set_battle_paused(true)
+
+func resume(g):
+	if freeze_at<0:return
+	if not side:link.send("resume "+str(vote_id))
+	reset_vote()
+	if g.pause:g.set_battle_paused(false)
+
 func poll(g):
 	if not active or offline:return
 	var was=link.connected
@@ -189,6 +261,12 @@ func poll(g):
 		if not receive(g,line):
 			fail(g,"对战版本或房间数据不一致，请重新连接")
 			return
+	if phase=="play" and live:
+		if not side:
+			if requester>=0 and Time.get_ticks_msec()>=deadline:resolve_vote(g,"expired")
+			if surrender>=0:resume(g)
+		elif freeze_at>=0 and not g.pause and g.b.wave and g.b.ticks==freeze_at:
+			freeze(g)
 	if g.screen=="lan" or phase=="camp":g.ui.queue_redraw()
 
 func receive(g,line:String)->bool:
@@ -246,13 +324,38 @@ func receive(g,line:String)->bool:
 		elif side or (line!="cancel" and not line.begins_with("ready ")):return false
 		return true
 	if side==0:
-		if line=="yield":surrender=1
+		if a.size()==2 and a[0] in ["ask","yes","no","resume"] and a[1].is_valid_int():
+			if a[1]!=str(vote_id):return true # late answer or simultaneous requests
+			match a[0]:
+				"ask":
+					if g.b.wave and requester<0 and freeze_at<0:offer(g,1)
+				"yes":
+					if requester==0:resolve_vote(g,"yes")
+				"no":
+					if requester>=0:resolve_vote(g,"no")
+				"resume":resume(g)
+		elif line=="yield":surrender=1
 		elif line=="cancel" or line.begins_with("ready "):pass # crossed the start packet
 		elif line.begins_with("i ") and valid_order(line.substr(2),1):
+			if freeze_at>=0:return true
 			if pending[1].size()>=24:return false
 			pending[1].append(line.substr(2))
 		else:return false
 	else:
+		if a.size()==3 and a[0]=="offer" and a[1]==str(vote_id+1) and a[2] in ["0","1"]:
+			show_vote(g,a[2].to_int())
+			return true
+		if a.size()==3 and a[0]=="freeze" and a[1]==str(vote_id) and requester>=0 and a[2]==str(received):
+			freeze_at=received
+			requester=-1
+			return true
+		if a.size()==2 and a[1]==str(vote_id):
+			if a[0]=="resume":
+				resume(g)
+				return true
+			if a[0] in ["no","expired"] and requester>=0:
+				dismiss(g,a[0])
+				return true
 		if line=="again":
 			again[0]=true
 			return true
@@ -279,7 +382,7 @@ func valid_order(move:String,t:int):
 	return false
 
 func order(kind:String,x=-1,y=-1):
-	if phase!="play":return
+	if phase!="play" or freeze_at>=0:return
 	var move="%s,%d,%d"%[kind,x,y]
 	if side:link.send("i "+move)
 	elif pending[0].size()<24:pending[0].append(move)
@@ -319,6 +422,7 @@ func after_step(b):
 	pending=[[],[]]
 
 func finish():
+	reset_vote()
 	phase="end"
 	confirm_until=0
 	held_slot=-1

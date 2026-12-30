@@ -50,7 +50,7 @@ func button(game,pos,down):
 # Expand compact controls into the nearest unclaimed space, never over a neighbor.
 func target(game,pos):
 	var ui=game.ui
-	if ui.at(pos)!=null or ui.legion.opened or ui.presets_open:return pos
+	if ui.at(pos)!=null or ui.legion.opened or ui.presets_open or ui.test_bar.opened:return pos
 	var best=pos
 	var distance=14.
 	for key in ui.boxes:

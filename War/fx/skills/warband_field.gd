@@ -34,6 +34,9 @@ func statuses(c,ground,game):
 	for actor in game.all_actors:
 		if not actor.visible:continue
 		var s:Rules.Soldier=actor.s
+		if s.type==9 and s.rush_time>=0.:
+			var time=s.rush_time+(game.accumulator if s.stun<=0. else 0.)
+			Mammoth.rush(self,c,actor.position,s.dir,actor.rush_frame(time)-actor.TECH,time,ground,actor.scale.x)
 		if ground and s.chilled:
 			Penguin.paint(self,c,"frost_ring",actor.position,actor.position,s.dir,fmod(s.age+game.accumulator,1.),true,crowded)
 		elif not ground and s.toxic_until>game.b.elapsed:
@@ -133,7 +136,15 @@ func hit(s,target,power):
 	var h=Rules.height(target)
 	match s.type:
 		4:add("club",p,q,s.dir,.28,s.surround,h,null,0.,power)
-		5:add("lance",p,q,s.dir,.4,int(target.type==3 or target.type==9),h,null,0.,power)
+		5:
+			# break_rush precedes hit in the same tick. Preserve damage text but
+			# avoid a second lance burst in the middle of the mammoth's torso.
+			if target.type==9:
+				for item in active:
+					if item.kind=="icebreak" and item.tier==1 and item.age==0. and item.source_id==target.id:
+						item.damage=power
+						return
+			add("lance",p,q,s.dir,.4,int(target.type==3 or target.type==9),h,null,0.,power)
 		6:add("feather",p,q,s.dir,.26,0,h,null,0.,power)
 		7:add("knife",p,q,s.dir,.36,int(s.strike==1),h,null,0.,power)
 		8:add("bud",p,q,s.dir,.32,0,h,null,0.,power)
@@ -207,6 +218,8 @@ func paint_pass(c,ground,game):
 		elif item.kind in ["ember","ember_hit","summon_cast","summon_pop","wisp_hit","wisp_mist"]:
 			var caster=game.sprites.get(item.source_id) if item.kind=="summon_cast" and not ground else null
 			Lynx.paint(self,c,item.kind,item.origin,q-Vector2(0,item.height*.47),item.side,u,ground,item.compact or crowded,item.source_height,caster)
+		elif item.kind=="stomp":
+			Mammoth.stomp(self,c,item.origin,q,item.side,u,ground,item.compact)
 		elif item.compact:
 			if not ground:echo_hit(c,item,q,u)
 		elif item.kind in ["snowball","powder","icebreak","cover"]:
@@ -221,12 +234,9 @@ func echo_hit(c,item:Action,q:Vector2,u:float):
 	var center=q-Vector2(0.,item.height*.47)
 	var color=GOLD
 	match item.kind:
-		"stomp","lance","tusk","cover","icebreak","powder":color=ICE
+		"lance","tusk","cover","icebreak","powder":color=ICE
 		"bloom","bud","feather","pinions":color=MINT
 		"knife":color=PINK
-	if item.kind=="stomp":
-		var gi=vfx.item_for(c,true,"burst",0,1.0,1)
-		vfx.quad(gi,q,72.,24.,ICE,u,0.0)
 	fx_glint(c,true,center,14.,color,u,u*3.)
 
 func snow_orb(c,p:Vector2,size:float):
@@ -237,7 +247,6 @@ func snow_orb(c,p:Vector2,size:float):
 func frontline(c,item:Action,q:Vector2,u:float,ground:bool):
 	var mid=q-Vector2(0.,item.height*.47)
 	var d=item.side
-	var a=1.-smoothstep(.15,1.,u)
 	match item.kind:
 		"snowball":
 			if ground:return
@@ -272,18 +281,4 @@ func frontline(c,item:Action,q:Vector2,u:float,ground:bool):
 			var fi=vfx.item_for(c,true,"slash",2,1.0,2)
 			vfx.quad(fi,tip,38.,34.,ICE,u,0.0,float(d))
 		"icebreak":
-			var broken=item.tier==1
-			var force=.65 if broken else 1.
-			var col=GOLD if broken else ICE
-			if ground:
-				var gi=vfx.item_for(c,false,"quake",5,0.0,-2)
-				vfx.quad(gi,q,128.*force,34.*force,col,u,0.0,float(d))
-				return
-			var at=q-Vector2(0.,47.)
-			shine(at,col,a*.81)
-			fx_glint(c,true,at,42.*force,col,u,.26+u)
-			for i in (5 if crowded else 10):
-				var v=Vector2((.15+noise(i))*d,-.31-noise(i+9))*(115.*force)
-				if i%4==0 or broken:v.x*=-.56
-				var p=at+v*u+Vector2(0.,110.*u*u)
-				fx_shard(c,true,p,v.normalized().rotated(u*2.2)*12.,4.6,col if i%2 else BLUE,u)
+			Mammoth.impact(self,c,q-Vector2(0.,item.height),q,d,u,ground,true,item.tier==1,false)

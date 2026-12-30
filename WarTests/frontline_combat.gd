@@ -71,8 +71,8 @@ func run():
 			g._process(1./(60.*g.rate))
 			if frame==19:
 				check(a.tech_active and m.tech_active and goat.tech_active,"missing skill pose")
-				check(a.crest.visible and goat.crest.visible,"missing shader")
-				var frozen=[a.art.frame,m.art.frame,goat.art.frame,a.crest.material.get_shader_parameter("phase"),b.elapsed]
+				check(g.warband.vfx.mats.has("mammoth_3_0.0") and goat.crest.visible,"missing shader")
+				var frozen=[a.art.frame,m.art.frame,goat.art.frame,beast.rush_time,goat.crest.material.get_shader_parameter("phase"),b.elapsed]
 				g.set_battle_paused(true)
 				g.ui.mouse=goat.position-Vector2(1000,32)
 				g.ui.queue_redraw()
@@ -80,7 +80,7 @@ func run():
 				await RenderingServer.frame_post_draw
 				if "--capture" in OS.get_cmdline_user_args():
 					root.get_texture().get_image().save_png(OS.get_environment("TEMP")+"/frontline-tip.png")
-				check(frozen==[a.art.frame,m.art.frame,goat.art.frame,a.crest.material.get_shader_parameter("phase"),b.elapsed],"pause")
+				check(frozen==[a.art.frame,m.art.frame,goat.art.frame,beast.rush_time,goat.crest.material.get_shader_parameter("phase"),b.elapsed],"pause")
 				g.set_battle_paused(false)
 				g.ui.mouse=Vector2.ZERO
 			for actor in [m,a,goat]:
@@ -91,7 +91,7 @@ func run():
 				root.get_texture().get_image().save_png(OS.get_environment("TEMP")+"/frontline-%d-%d.png"%[side,frame])
 		print("Side ",side," ",seen.keys())
 		for k in ["snowball","powder","cover","icebreak"]:check(seen.has(k),k)
-		check(beast.strike==1 and not a.crest.visible,"charged first strike")
+		check(beast.strike==1 and beast.rush_time<0.,"charged first strike")
 		g.reset(false)
 		check(g.warband.active.is_empty() and not goat.crest.visible,"effect pool reset")
 		b=g.b

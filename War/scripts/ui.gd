@@ -438,7 +438,7 @@ func header():
 	label(800,65,"%d 秒"%ceili(b.remaining),30,GOLD,true,true,3)
 	gauge(Rect2(742,76,116,7),b.remaining/Rules.PERIOD,AMBER)
 	if b.duel:
-		button("lanquit",Rect2(1336,13,170,61),"确认认输" if game.duel.confirm_until>Time.get_ticks_msec() else "认输",TIMBER,COAL,PEARL,22)
+		button("lanquit",Rect2(1288,13,150,61),"确认认输" if game.duel.confirm_until>Time.get_ticks_msec() else "认输",TIMBER,COAL,PEARL,22)
 	elif game.pause and not game.settings_open:
 		button("prepare",Rect2(1284,17,78,54),"备战",STEEL,LIGHT,DIM,18)
 		button("reset",Rect2(1366,17,78,54),"重开",STEEL,LIGHT,DIM,18)
@@ -454,12 +454,27 @@ func header():
 			draw_colored_polygon([p+Vector2(0,-11),p+Vector2(13,0),p+Vector2(0,11)],ink)
 		label(1404,53,"%d×"%game.rate,24,ink,true,true,4)
 	var paused=game.pause and (not game.settings_open or game.was_paused)
-	if not b.duel:sprite_button("pause","resume" if paused else "pause",Rect2(1448,7,72,74))
+	if not b.duel or (b.wave and not game.result):
+		sprite_button("pause","resume" if paused else "pause",Rect2(1448,7,72,74))
 	sprite_button("settings","settings",Rect2(1524,7,72,74))
 	var line=244 if test_bar.opened else 127
 	if game.alert_time>0:notice(339,line,"我方水晶正在受击",21,PEARL)
 	if not b.duel and b.shout[1]>40.:notice(1260,line,"敌军发动战吼",21,PEARL)
 	if b.elapsed>=540:notice(800,line+91,"距终局 %d 秒"%ceili(600.-b.elapsed))
+
+func pause_offer():
+	var d=game.duel
+	var waiting=d.requester==d.side
+	var y=225 if test_bar.opened else 110
+	var left=590 if waiting else 546
+	var seconds=maxi(0,ceili((d.deadline-Time.get_ticks_msec())*.001))
+	plate(Rect2(left,y,2*(800-left),78),TIMBER,12.,4.,false)
+	label(left+143,y+47,("等待对方确认" if waiting else "对方申请暂停")+"  %d 秒"%seconds,22,PEARL,true)
+	if waiting:
+		button("lanwithdraw",Rect2(left+284,y+10,124,58),"撤回",LEATHER,GOLD,PEARL,22)
+	else:
+		button("landecline",Rect2(left+278,y+10,102,58),"拒绝",LEATHER,GOLD,PEARL,22)
+		button("lanaccept",Rect2(left+390,y+10,106,58),"同意",LEATHER,GOLD,PEARL,22)
 
 func card(slot):
 	var i=b.allowed[slot] if slot<b.allowed.size() else -1
@@ -543,10 +558,11 @@ func footer():
 	boxes["act"]=legion.AREA
 	legion.paint(self,b)
 	minimap()
-	if b.pressed and not b.affordable(b.local_side,b.selected[b.local_side]):
+	if not game.pause and b.pressed and not b.affordable(b.local_side,b.selected[b.local_side]):
 		notice(800,616,"本轮人口不足" if b.left[b.local_side]<Rules.UNITS[b.selected[b.local_side]].food else "金币不足")
 	if game.ttl>0 and not game.result and not game.pause:
 		var toast_y=294 if test_bar.opened else (206 if b.encounter else 183)
+		if b.duel and game.duel.requester>=0:toast_y+=72
 		if orders.payout.age<.98:toast_y+=48
 		notice(800,toast_y,game.toast,22)
 
@@ -821,9 +837,11 @@ func _draw():
 			else:
 				if game.pause and not game.settings_open:
 					label(800,468,"暂停",70,PEARL,true,true,10)
+					if b.duel:button("lanresume",Rect2(686,500,228,70),"继续战斗",TIMBER,GOLD,PEARL,27)
 				if not game.settings_open:
 					if not game.aiming and (b.wave or game.pause or legion.AREA.has_point(mouse)) and not (test_bar.opened and test_bar.PANEL.has_point(mouse)):tip()
 					if test_bar.opened:test_bar.paint(self)
+					if b.duel and game.duel.requester>=0:pause_offer()
 	if game.settings_open:audio_settings()
 	if game.show_fps:label(24,123,"%d FPS    %d 兵"%[game.last_fps,game.sprites.size()],18,CYAN,false,true,4)
 	var cursor=Input.CURSOR_POINTING_HAND if at(mouse)!=null else Input.CURSOR_ARROW

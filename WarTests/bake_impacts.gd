@@ -42,11 +42,11 @@ func draw_frame():
 				art.GOLD if seed or key=="gold" else art.MINT,art.HONEY if key=="gold" else art.JADE)
 		"club","pack":art.club(canvas,p,p,1,u,1 if key=="pack" else 0)
 		"knife","cross":art.knife(canvas,p,1,u,key=="cross")
-		"tusk","ram":art.tusk(canvas,p,1,u,key=="ram")
+		"tusk","ram":art.paint_skill(canvas,"tusk",p,p,u,1.,1,int(key=="ram"),0.,false)
 		"bud","feather":art.leaves(canvas,p,1,u,key=="bud")
 		"roots","petals":art.blossom(canvas,p,p,1,u,82.,key=="roots")
 		"ice_floor","ice_floor_grass","ice_front":
-			art.paint_skill(canvas,"stomp",p,p,u*.65,.65,1,0,0.,key.begins_with("ice_floor"))
+			art.paint_skill(canvas,"stomp",p,p,u,1.,1,0,0.,key.begins_with("ice_floor"))
 
 func run():
 	var view=SubViewport.new()

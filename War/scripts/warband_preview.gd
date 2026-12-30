@@ -193,7 +193,7 @@ func paint(c,under:bool):
 		8:
 			fx.paint_skill(c,"bloom",origin,goal,u,.83,1,1,h,under)
 			fx.paint_skill(c,"bloom",origin,extras[0].position,u-.06,.83,1,1,95.,under)
-		9:fx.paint_skill(c,"stomp",origin,goal,u,.65,1,1,h,under)
+		9:fx.paint_skill(c,"stomp",origin,goal,u,fx.Mammoth.STOMP_TIME,1,1,h,under)
 
 func button(key:String,r:Rect2,caption:String,active=false):
 	buttons[key]=r

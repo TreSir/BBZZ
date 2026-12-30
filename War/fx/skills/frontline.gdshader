@@ -4,7 +4,6 @@ render_mode unshaded;
 // Seconds since activation, until release, and since the last intercepted shot.
 // The sprite's parent supplies facing, so the shield always faces the enemy.
 uniform vec3 phase;
-uniform bool wall = true;
 
 float band(float x, float width) {
 	return 1.0-smoothstep(width, width+.022, abs(x));
@@ -32,38 +31,9 @@ vec4 aegis(vec2 p) {
 	return vec4(tint,clamp(a*lift,0.,1.));
 }
 
-vec4 surge(vec2 p) {
-	float t=phase.x;
-	float drive=smoothstep(.27,.49,t);
-	float blow=smoothstep(.56,.61,t);
-	float power=smoothstep(0.,.36,t)*smoothstep(.0,.26,phase.y);
-	vec2 q=p-vec2(.42+.20*drive,.30-.13*drive);
-	float ring=length(q*vec2(1.8,.93));
-	float angle=atan(q.y,q.x+.00001);
-	float radius=.71-.22*drive+.51*blow;
-	float edge=ring-radius-.022*sin(angle*6.+t*9.);
-	float arc=band(edge,.014)*smoothstep(-.28,.20,q.x);
-	float inner=band(edge+.09,.004)*smoothstep(-.1,.33,q.x);
-	float core=exp(-9.*ring)*1.5;
-	// Staggered tapering cuts behind the charge, avoiding the rider's silhouette.
-	float trails=0.;
-	for(int i=0;i<5;i++) {
-		float f=float(i);
-		float x=fract(.37*f+t*3.6);
-		float v=p.x+.24+.65*x;
-		float y=p.y-.07-.15*f-.095*v;
-		trails+=band(y,.004+.018*x)*smoothstep(-.56,0.,v)*(1.-smoothstep(.0,.40,v))*sin(x*3.14159);
-	}
-	float flash=arc+.66*inner+trails*drive+.63*core;
-	float halo=.28*exp(-abs(edge)*9.)*smoothstep(-.42,.02,q.x);
-	vec3 color=mix(vec3(.03,.44,1.),vec3(.63,1.,1.),clamp(flash,0.,1.));
-	color+=vec3(.51,.32,.08)*arc*blow;
-	return vec4(color,clamp((flash+halo)*power,0.,1.));
-}
-
 void fragment() {
 	vec2 p=2.*UV-1.;
-	vec4 fx=wall?aegis(p):surge(p);
+	vec4 fx=aegis(p);
 	fx.a*=1.-smoothstep(.87,1.,max(abs(p.x),abs(p.y)));
 	COLOR=fx;
 }

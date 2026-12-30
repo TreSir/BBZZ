@@ -2,6 +2,7 @@ extends "res://fx/skills/brush.gd"
 
 # Shader-driven 2.5D field skills. Progress `u` rides in vertex COLOR.a so
 # pause, slow-mo, 2x speed, timeline scrubbing, mirroring and pooling stay exact.
+const Mammoth=preload("res://fx/skills/mammoth.gd")
 const Poses=preload("res://scripts/poses.gd")
 const Catalog=preload("res://scripts/character_catalog.gd")
 const WindFeather=preload("res://fx/skills/wind_feather.gd")
@@ -78,24 +79,21 @@ func windup(c,id:int,p:Vector2,d:int,u:float,empowered:bool):
 			var ci=vfx.item_for(c,true,"lance",3,1.0,2)
 			vfx.quad(ci,p+Vector2(d*30.,-58.),26.*r,26.*r,MINT,u,u*2.0)
 		9:
-			if not empowered:return
-			var q=p+Vector2(d*36.,-7.)
-			var ci=vfx.item_for(c,true,"lance",3,1.0,2)
-			vfx.quad(ci,q,68.*r,22.*r,GOLD,u,0.0)
+			if empowered:Mammoth.stomp_wind(self,c,p,d,u)
 
 func paint_skill(c,kind:String,p:Vector2,q:Vector2,age:float,duration:float,d:int,tier:int,height:float,ground=false):
 	if age<0. or age>=duration:return
 	var u=age/duration
 	var mid=q-Vector2(0.,height*.47)
 	match kind:
-		"stomp":glacier(c,q,u,ground)
+		"stomp":Mammoth.stomp(self,c,p,q,d,u,ground)
 		"bloom":blossom(c,p,q,d,u,height,ground)
 		"blink":veil(c,p,q,d,u,ground)
 		"pinions":WindFeather.burst(self,c,mid,d,u,ground,q.y)
 		"club":club(c,p,mid,q.y,d,u,tier,ground)
 		"lance":lance(c,p,mid,q.y,d,u,tier>0,ground)
 		"knife":knife(c,mid,q.y,d,u,tier>0,ground)
-		"tusk":tusk(c,mid,q.y,d,u,tier>0,ground)
+		"tusk":Mammoth.impact(self,c,mid,q,d,u,ground,false,false,tier>0)
 		"arrow","seed":
 			if not ground:missile(c,p,mid,d,u,tier,kind=="seed")
 		"feather","bud":
@@ -292,45 +290,3 @@ func blossom(c,p,q,d,u,height,ground):
 		var f=fposmod(u+i*.617,1.)
 		var pos=q+Vector2((.66+.55*noise(i))*(radius if i%2 else -radius)+sin(i*.7+f*4.)*8.,-height*1.32*f)
 		fx_glint(c,i%2==0,pos,5.5,GOLD if i%2 else PEARL,f,i+u)
-
-# 09 冰川巨象: heavy twin tusk gore + seismic glacier fissure & 2.5D faceted ice teeth!
-func tusk(c,p,feet_y,d,u,siege,ground):
-	var s=1.24 if siege else 1.0
-	if ground:
-		var gi=vfx.item_for(c,false,"quake",5,0.0,-2)
-		vfx.quad(gi,Vector2(p.x,feet_y),68.*s,19.*s,ICE,u,0.0,float(d))
-		if not crowded:
-			var bi=vfx.item_for(c,false,"slash",4,-1.0,-1)
-			vfx.quad(bi,p-Vector2(d*14.,6.),68.*s,54.*s,BLUE,u,-0.1*d,float(d))
-		return
-	var fi=vfx.item_for(c,true,"slash",4,1.0,2)
-	vfx.quad(fi,p-Vector2(d*12.,6.),72.*s,58.*s,ICE,u,-0.1*d,float(d))
-	fx_glint(c,true,p,24.*s,GOLD,u,.51)
-	shine(p,ICE,(1.-smoothstep(.13,.86,u))*.52)
-	for i in (8 if siege else 5):
-		var v=Vector2(d*(0.3+noise(i)*0.7),-0.35-noise(i*3.)*0.65)
-		var q=p+v*64.*(1.-pow(1.-u,3.))+Vector2(0.,58.*u*u)
-		fx_shard(c,true,q,v*9.,4.2,GOLD if i%2 else ICE,u)
-
-func glacier(c,q,u,ground):
-	if ground:
-		var gi=vfx.item_for(c,false,"quake",0,0.0,-2)
-		vfx.quad(gi,q,148.,46.,AMBER if spring else ICE,u,0.0)
-	else:
-		var flash=1.-smoothstep(.06,.42,u)
-		shine(q,GOLD,flash*.92)
-		fx_glint(c,true,q-Vector2(0.,18.),52.,GOLD,u,.78)
-	var si=vfx.item_for(c,not ground,"spire",0,-1.0 if ground else 1.0,-1 if ground else 1)
-	var count=9
-	for i in count:
-		var v=Vector2.from_angle(i*TAU/count+.14)
-		if (v.y<0.)!=ground:continue
-		var lu=clampf((u-.04-.11*noise(i))*1.38,0.,1.)
-		if lu<=0. or lu>=0.99:continue
-		var base=q+v*Vector2(106.,34.)*(.78+noise(i+3.)*.32)
-		var h=36.+noise(i+2.)*42.
-		var w=16.+noise(i+4.)*8.
-		vfx.quad(si,base-Vector2(0.,h*0.72),w,h,BLUE if ground else ICE,lu,v.x*0.28)
-		if not crowded and not ground and lu>0.25:
-			var piece=base+Vector2(v.x*48.*lu,-h*0.85-26.*sin(lu*PI))
-			fx_shard(c,true,piece,Vector2.from_angle(lu*6.+i)*10.,4.5,ICE,lu)

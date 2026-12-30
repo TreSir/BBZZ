@@ -38,6 +38,10 @@ func tap(key):
 		check(false,"missing button "+str(key))
 		return
 	var p=game.ui.boxes[key].get_center()
+	if side and key in ["pause","lanaccept","landecline","lanwithdraw","lanresume"]:
+		press_at(p,true)
+		press_at(p,false)
+		return
 	for down in [true,false]:
 		var e=InputEventMouseButton.new()
 		e.button_index=MOUSE_BUTTON_LEFT
@@ -81,6 +85,56 @@ func check_tools(b):
 	press_at(Vector2(1410,157),false)
 	check(not bar.opened,"close test bar")
 	print("Matched test orders ",b.gold," ",b.left," ",b.shout)
+
+func check_pause(b):
+	if not side:await tap("pause")
+	await wait_for(func():return d.requester==0)
+	var start=b.ticks
+	await wait_for(func():return b.ticks>=start+6)
+	check(not game.pause,"request alone does not freeze play")
+	if side:await tap("landecline")
+	await wait_for(func():return d.requester<0)
+	check(not game.pause,"declined")
+	await create_timer(.2).timeout
+	if side:await tap("pause")
+	await wait_for(func():return d.requester==1)
+	if side:
+		await create_timer(.25).timeout
+		await tap("lanwithdraw")
+	await wait_for(func():return d.requester<0)
+	check(not game.pause,"withdrawn")
+	if "--expiry" in args:
+		await create_timer(.25).timeout
+		if not side:await tap("pause")
+		await wait_for(func():return d.requester==0)
+		var until=d.deadline
+		await wait_for(func():return d.requester<0,15.)
+		check(not game.pause and Time.get_ticks_msec()>=until-300,"expired without consent")
+		print("expired ",b.ticks)
+	for initiator in 2:
+		await create_timer(.25).timeout
+		if side==initiator:
+			game.choose(0,"mouse")
+			game.handle("pause")
+		await wait_for(func():return d.requester==initiator)
+		await shot("offer")
+		if side!=initiator:
+			await create_timer(.35).timeout
+			await tap("lanaccept")
+		await wait_for(func():return game.pause)
+		await shot("paused")
+		var frozen=b.ticks
+		var signature=d.fingerprint(b)
+		check(frozen==d.freeze_at,"same numbered frame")
+		game.choose(0,"mouse")
+		await create_timer(.35).timeout
+		check(game.pause and b.ticks==frozen and signature==d.fingerprint(b),"frozen simulation")
+		print("paused ",frozen," ",signature)
+		if side==initiator:
+			await create_timer(.2).timeout
+			await tap("lanresume")
+		await wait_for(func():return not game.pause and b.ticks>frozen)
+		check(b.holding==[false,false] and d.requester<0,"clear held orders")
 
 func run():
 	side=int("--guest" in args)
@@ -153,6 +207,7 @@ func run():
 	print("recruits ",b.bought," gold ",b.gold," seed ",d.match_seed)
 	check(b.bought[side]>=3 and b.history[side][b.allowed[1]]==1 and b.history[side][b.allowed[0]]>=2,"orders")
 	await shot("army")
+	if "--pause" in args:await check_pause(b)
 	if "--tools" in args:await check_tools(b)
 	game.handle("speed")
 	game.handle("settings")
@@ -164,6 +219,13 @@ func run():
 	await wait_for(func():return b.ticks>=590)
 	print("skill ",b.shout," kills ",b.kills," towers ",b.towers)
 	await shot("field")
+	if "--pause" in args:
+		if side:await tap("pause")
+		await wait_for(func():return d.requester==1)
+		if not side:
+			await wait_for(func():return game.ui.boxes.has("lanaccept"),1.)
+			await tap("lanaccept")
+		await wait_for(func():return game.pause)
 	if side:
 		await tap("lanquit")
 		await tap("lanquit")

@@ -12,8 +12,8 @@ config_version=5
 
 config/name="暴兵战争"
 run/main_scene="res://Battle.tscn"
-config/features=PackedStringArray("4.8")
 config/quit_on_go_back=false
+config/features=PackedStringArray("4.8")
 
 [display]
 
@@ -22,7 +22,6 @@ window/size/viewport_height=900
 window/size/window_width_override=1360
 window/size/window_height_override=765
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
 window/handheld/orientation=4
 window/vsync/vsync_mode=0
 
@@ -32,9 +31,9 @@ pointing/emulate_mouse_from_touch=false
 
 [rendering]
 
-textures/vram_compression/import_etc2_astc=true
 textures/canvas_textures/default_texture_filter=3
 renderer/rendering_method="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.045, 0.065, 0.115, 1)
 
 [shader_globals]

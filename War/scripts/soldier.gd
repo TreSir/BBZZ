@@ -209,7 +209,7 @@ func present(alpha:float):
 		if pose>=0:show_frame(pose)
 	if rage_fx and rage_fx.visible:rage_fx.follow_pose(self)
 	if dash_fx and dash_fx.visible:dash_fx.present(self,s.age+alpha*RULES.STEP)
-	if not falling and s.type in [0,9]:sample_crest(alpha*RULES.STEP)
+	if not falling and s.type==0:sample_crest(alpha*RULES.STEP)
 	if ghost and ghost.visible:echo_pose(alpha*RULES.STEP)
 
 # Replay the ally's own attack independently of its current animation.
@@ -470,20 +470,18 @@ func update_rage():
 	rage_fx.coat.set_shader_parameter("tint",float(s.team))
 
 func sample_crest(subtick:float):
-	var shield=s.type==0
-	var t=s.age-s.guard_started+subtick if shield else s.rush_time+(subtick if s.stun<=0. else 0.)
-	var length=RULES.Units.PERKS.guard_duration if shield else RULES.RUSH_END
+	var t=s.age-s.guard_started+subtick
+	var length=RULES.Units.PERKS.guard_duration
 	if t<0. or t>=length:
 		if crest:crest.hide()
 		return
 	if not crest:
 		crest=ColorRect.new()
 		crest.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		crest.size=Vector2(86,114) if shield else Vector2(272,150)
-		crest.position=Vector2(5,-97) if shield else Vector2(-112,-127)
+		crest.size=Vector2(86,114)
+		crest.position=Vector2(5,-97)
 		crest.material=ShaderMaterial.new()
 		crest.material.shader=preload("res://fx/skills/frontline.gdshader")
-		crest.material.set_shader_parameter("wall",shield)
 		body.add_child(crest)
 	crest.show()
 	crest.material.set_shader_parameter("phase",Vector3(t,length-t,s.age+subtick-s.guard_hit))
@@ -626,7 +624,7 @@ func sync(dt,boosted):
 		if pose<0:pose=combat_frame(dt,attack)
 		if dashing and s.action<=0. and not s.pending:dashing=false
 		show_frame(pose)
-		if s.type in [0,9]:sample_crest(0.)
+		if s.type==0:sample_crest(0.)
 	status(dt)
 	if s.flash!=last_flash or boosted!=last_boost:
 		last_flash=s.flash

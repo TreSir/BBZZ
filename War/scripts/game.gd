@@ -587,7 +587,7 @@ func handle(cmd):
 		duel.action(self,cmd)
 		return
 	if duel.in_room and cmd in ["pause","speed"]:
-		if cmd=="pause":toggle_settings()
+		if cmd=="pause":duel.pause_button(self)
 		return
 	if cmd=="replay_title" and screen=="title":
 		sound("click")
@@ -753,7 +753,7 @@ func _dispatch_input(e):
 				if not duel.link.local(duel.digits):duel.digits=""
 			elif e.unicode>=46 and e.unicode<=57 and e.unicode!=47:handle("digit_"+String.chr(e.unicode))
 		return
-	if screen=="battle" and ui.test_bar.consume(self,e):return
+	if screen=="battle" and not (b.duel and pause) and ui.test_bar.consume(self,e):return
 	if aiming and aim_input(e):return
 	if screen=="world" and ui.world.consume(ui,e):return
 	if screen=="stages" and ui.expedition.consume(ui,e):return
@@ -914,8 +914,15 @@ func on_event(kind,s,other,value):
 		"snow_hit":
 			warband.add("powder",Vector2.ZERO,Vector2(other.x,other.y),s.dir,.28,0,Battle.height(other))
 		"rush_impact","break_rush":
-			var point=Vector2(s.x+83.*s.dir,s.y)
-			warband.add("icebreak",Vector2(s.x,s.y),point,s.dir,.54,int(kind=="break_rush"))
+			var broken=kind=="break_rush"
+			var point=Vector2(s.x,s.y)
+			var tooth=warband.Mammoth.tusk_at(24)
+			if broken and sprites.has(s.id):
+				var actor=sprites[s.id]
+				tooth=warband.Mammoth.tusk_at(clampi(actor.last_pose-actor.TECH,0,23))
+			point.x+=tooth.x*s.dir
+			if broken or value>0:
+				warband.add("icebreak",Vector2(s.x,s.y),point,s.dir,.58,int(broken),-tooth.y,null,0.,0,s)
 			if shake and value>0 and absf(point.x-cam_display-800.)<850. and seconds-strike_time>.54:strike_time=seconds
 		"rend":melee_hit("rend",other,s.dir,.42,0)
 		"bolt":cast_spell(s,other,value)
@@ -950,7 +957,7 @@ func on_event(kind,s,other,value):
 			else:add_fx(kind,s,null,.47)
 		"stomp":
 			if absf(other.x-cam_display-800.)<980.:
-				warband.add(kind,Vector2(s.x,s.y),Vector2(other.x,other.y),s.dir,.65)
+				warband.add(kind,Vector2(s.x,s.y),Vector2(other.x,other.y),s.dir,warband.Mammoth.STOMP_TIME)
 				if shake and seconds-stomp_time>.42:stomp_time=seconds
 		"blink":warband.add(kind,s.previous,Vector2(s.x,s.y),s.dir,.45)
 		"cannon":

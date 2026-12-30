@@ -246,14 +246,14 @@ func grass_event(kind,s,clock,other=null):
 	if kind=="fall":
 		prints.steps.erase(s.id)
 		tracks.strides.erase(s.id)
+	# Mammoth attacks already carry a projected pressure front and terrain dust.
+	# Keep grass displacement, without a second circular footstep on top.
 	if kind=="rush_impact":
-		var front=Vector2(s.x+83.*s.dir,s.y)
-		if spring:meadow.contact.impact(front,115.,clock)
-		elif ambience:prints.stamp(front,s.dir,clock,100.,1.)
+		if spring:meadow.contact.impact(Vector2(s.x+104.*s.dir,s.y),115.,clock)
 		return
-	if ambience and not spring and (kind=="stomp" or (kind=="hit" and s.type==3) or kind=="blink"):
+	if ambience and not spring and ((kind=="hit" and s.type==3) or kind=="blink"):
 		var at=Vector2(other.x,other.y) if other and kind!="blink" else Vector2(s.x,s.y)
-		prints.stamp(at,s.dir,clock,130. if kind=="stomp" else (86. if s.type==3 else 52.),1.)
+		prints.stamp(at,s.dir,clock,86. if s.type==3 else 52.,1.)
 	if not spring:return
 	if kind=="fall":meadow.contact.strides.erase(s.id)
 	if s.type==2:return
