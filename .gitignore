@@ -54,6 +54,7 @@ __pycache__/
 /版本备份/
 
 # Local capture and build outputs
+/宣传片/
 *.rgb
 /WarTests/*.mp4
 /WarTests/*.webm
