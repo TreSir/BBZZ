@@ -2,6 +2,12 @@ extends Node2D
 # The root sits on the lane. Every bone is posed from the same battle clock,
 # so camera scrolling, pause and replay never restart the hover.
 const FOOT_Y=580.
+const DEPTH=100+2*int(FOOT_Y)
+
+# Reserve a small gap around the tower for the relative z of live rig parts.
+# A whole soldier crosses the plinth together, including its weapon.
+static func lane_depth(y:float)->int:
+	return 100+2*int(y)+(-32 if y<FOOT_Y else 32)
 const SOCKET=Vector2(0,-120)
 const CHARGE=.10
 const BLUE=Color("31daff")
@@ -22,6 +28,7 @@ var reveal=0.
 var flash=0.
 
 func _ready():
+	z_index=DEPTH
 	surface.shader=SURFACE
 	for joint in [plinth,heart,wing,pennant]:
 		joint.get_node("Art").material=surface
@@ -35,6 +42,16 @@ func reset(team:int):
 	shot=-10.
 	hurt=-10.
 	pose(0.)
+
+func covers(world_point:Vector2)->bool:
+	if not visible or absf(world_point.x-position.x)>165.:return false
+	var screen_point=get_parent().to_global(world_point)
+	for joint in [plinth,wing,pennant,heart]:
+		if not joint.visible:continue
+		var sprite:Sprite2D=joint.get_node("Art")
+		var local=sprite.to_local(screen_point)
+		if sprite.get_rect().has_point(local) and sprite.is_pixel_opaque(local):return true
+	return false
 
 func hit(clock:float):
 	hurt=clock

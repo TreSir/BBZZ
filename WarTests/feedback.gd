@@ -27,7 +27,7 @@ func run():
 	game.set_process(false)
 	game.audio_path="user://feedback_scratch.cfg"
 	game.tower.save_path="user://feedback_scratch_save.cfg"
-	game.tower.roster=[0,1,2,3,4,9,13,15]
+	game.tower.roster=[0,1,2,3,4,9,10,12,13,15]
 	game.tower.level=1
 	game.reset(false)
 	game.countdown=0.
@@ -49,6 +49,7 @@ func run():
 	check(not game.settings_open and not game.pause,"resume")
 	await RenderingServer.frame_post_draw
 	var bar=game.ui.test_bar
+	check(bar.HOLD_MS==2000,"two second hold")
 	var p=bar.PAY_CLOCK.get_center()
 	for i in 4:press_at(Vector2(300+100*i,400),true,i)
 	for i in 4:press_at(Vector2(300+100*i,400),false,i)
@@ -72,7 +73,7 @@ func run():
 		check(bar.pressed_at<0,"focus loss")
 		press_at(p,false,device)
 		press_at(p,true,device)
-		if Time.get_ticks_msec()<bar.HOLD_MS:await create_timer(3.).timeout
+		if Time.get_ticks_msec()<bar.HOLD_MS:await create_timer(bar.HOLD_MS*.001).timeout
 		bar.pressed_at=Time.get_ticks_msec()-bar.HOLD_MS
 		bar.poll(game)
 		press_at(p,false,device)
@@ -111,6 +112,30 @@ func run():
 	for player in game.sfx.pools[game.sfx.CONTACT]:
 		check(not player.playing or player.stream_paused,"paused contact")
 	game.set_battle_paused(false)
+	var mix=game.sfx
+	var drummer=place(12,325.,565.)
+	var wolf=place(10,380.,565.)
+	mix.stop_all()
+	drummer.target=weakref(foe)
+	for i in 3:
+		drummer.special_attack=drummer.strike%3==2
+		b.impact(drummer)
+		check(mix.next_allowed.has("call_frog")== (i==2),"third beat croak")
+	mix.animal_event("guard_up",s,null,0.)
+	check(not mix.next_allowed.has("call_goat"),"no competing animal call")
+	mix.stop_all()
+	wolf.target=weakref(foe)
+	b.impact(wolf)
+	check(not mix.next_allowed.has("call_wolf"),"no howl on ordinary hit")
+	foe.hp=1.
+	b.impact(wolf)
+	check(foe.dead and mix.next_allowed.has("call_wolf"),"kill howl")
+	game.set_battle_paused(true)
+	check(mix.pools[mix.ANIMAL][0].stream_paused,"paused howl")
+	game.set_battle_paused(false)
+	mix.stop_all()
+	mix.animal_event("evolve",s,null,2000.)
+	check(not mix.next_allowed.has("call_yeti"),"distant roar culled")
 	await RenderingServer.frame_post_draw
 	game.queue_free()
 	await process_frame

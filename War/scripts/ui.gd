@@ -573,12 +573,15 @@ func suppress_hover():
 
 func soldier_at():
 	var selected=null
-	var pos=Vector2(mouse.x+game.cam_display,mouse.y)
+	var pos=mouse-game.field.position
 	for o:Units in game.all_actors:
 		if not o.visible:continue
 		var delta=pos-o.position
 		if delta.y>4 or delta.y< -o.h*o.grow-(20 if o.s.type==2 else 12) or absf(delta.x)>o.h*.44:continue
 		if not selected or o.s.y>selected.y:selected=o.s
+	if selected and selected.y<Units.TowerDepth.FOOT_Y:
+		for tower in game.land.towers:
+			if tower.covers(pos):return null
 	return selected
 
 const INFO_SIZE=Vector2(528,440)

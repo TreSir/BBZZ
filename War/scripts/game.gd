@@ -845,6 +845,7 @@ func _dispatch_input(e):
 
 func on_combat_event(kind,_source,_target,value):
 	match kind:
+		"kill":sfx.animal_event(kind,_source,_target,cam_display)
 		"damage":
 			sfx.contact(_source,_target,value,cam_display)
 			if sprites.has(_target.id):

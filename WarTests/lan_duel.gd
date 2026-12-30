@@ -61,10 +61,14 @@ func check_tools(b):
 	var bar=game.ui.test_bar
 	var centre=bar.PAY_CLOCK.get_center()
 	var before=b.gold.duplicate()
+	var start=Time.get_ticks_msec()
 	press_at(centre,true)
 	await create_timer(.3).timeout
 	check(not bar.opened,"early hold")
 	await wait_for(func():return bar.opened,5.)
+	var elapsed=Time.get_ticks_msec()-start
+	print("hold ms ",elapsed)
+	check(elapsed>=2000 and elapsed<2850,"two second hold")
 	press_at(centre,false)
 	for action in [0,1,2,3,4,5]:
 		var point=bar.area(action).get_center()

@@ -3,8 +3,15 @@ extends Node
 # Every clip is played at its original pitch and speed.
 # All pointer and keyboard actions share one UI click; battle cues keep their own clips.
 # [gain in dB, minimum real time between triggers in ms, channel group]
-enum { FIELD, CUE, UI, SKILL, CONTACT }
+enum { FIELD, CUE, UI, SKILL, CONTACT, ANIMAL }
 const BANK={
+	"call_frog":[-9,3200,ANIMAL], "call_wolf":[-11,4900,ANIMAL],
+	"call_yeti":[-9,5000,ANIMAL], "call_owl":[-10,4100,ANIMAL],
+	"call_cat":[-13,4700,ANIMAL], "call_goat":[-14,5500,ANIMAL],
+	"call_fox":[-15,3700,ANIMAL], "call_mouse":[-18,4600,ANIMAL],
+	"call_deer":[-11,3900,ANIMAL], "call_hare":[-13,4300,ANIMAL],
+	"call_weasel":[-14,5100,ANIMAL], "call_sheep":[-15,6000,ANIMAL],
+	"call_panda":[-14,4400,ANIMAL], "call_porcupine":[-11,3700,ANIMAL],
 	"click":[-9,55,UI],
 	"hide_hit":[-12,109,CONTACT],"plate_hit":[-15,156,CONTACT],
 	"weight_hit":[-10,237,CONTACT],"frost_hit":[-14,187,CONTACT],
@@ -36,7 +43,9 @@ const BANK={
 const VARIANTS={"tick":3,"grass":3,"step":3,"blade":2,"paw":2,"hide_hit":3,"plate_hit":2,"weight_hit":2,"flinch":2}
 const HIT=["shield","blade","spark","slam","paw","thrust","pierce","knife","splash","tusk","bite","burst","spark","frost_cast","quill_jab","wisp_shot"]
 const BATTLE=preload("res://scripts/battle.gd")
-var pools=[[],[],[],[],[]]
+var pools=[[],[],[],[],[],[]]
+var next_call:=0
+var next_roar:=0
 var next_contact:=0
 var next_reaction:=0
 var clips={}
@@ -60,10 +69,10 @@ func _ready():
 			variations.append(clip)
 		clips[key]=variations
 	# Reserve a small, bounded pool for skills when every ordinary hit voice is in use.
-	for group in [FIELD,CUE,UI,SKILL,CONTACT]:
-		for i in [9,6,3,4,5][group]:
+	for group in [FIELD,CUE,UI,SKILL,CONTACT,ANIMAL]:
+		for i in [9,6,3,4,5,2][group]:
 			var player=AudioStreamPlayer.new()
-			player.bus="Battle" if group in [FIELD,SKILL,CONTACT] else "Effects"
+			player.bus="Battle" if group in [FIELD,SKILL,CONTACT,ANIMAL] else "Effects"
 			add_child(player)
 			pools[group].append(player)
 
@@ -86,13 +95,15 @@ func stop_all():
 	next_step=0
 	next_contact=0
 	next_reaction=0
+	next_call=0
+	next_roar=0
 	duck_until=0
 	field_gain=0.
 	AudioServer.set_bus_volume_db(field_bus,0.)
 
 func freeze(value:bool):
 	frozen=value
-	for group in [FIELD,CUE,SKILL,CONTACT]:
+	for group in [FIELD,CUE,SKILL,CONTACT,ANIMAL]:
 		for player in pools[group]:
 			if player.playing or player.stream_paused:
 				player.stream_paused=value
@@ -113,6 +124,8 @@ func play(key:String, gain:=0.0, start:=0.):
 	var ordinary=group==FIELD and key not in ["bash","stomp","slam","heal","cannon","blink","chain","siege","burst"]
 	if ordinary and now<next_field:return
 	var reaction=key in ["flinch","huff"]
+	var roar=key in ["call_wolf","call_yeti"]
+	if group==ANIMAL and now<(next_roar if roar else next_call):return
 	if group==CONTACT:
 		if reaction and now<next_reaction:return
 		if not reaction and now<next_contact and key not in ["gem_hit","weight_hit"]:return
@@ -127,6 +140,12 @@ func play(key:String, gain:=0.0, start:=0.):
 		sequence[key]=(index+1)%clips[key].size()
 		next_allowed[gate]=now+spec[1]
 		if ordinary:next_field=now+48
+		if group==ANIMAL:
+			# Only a rare howl/roar may overlap a short call. Leave the
+			# tail clear of incidental effort sounds, even at double speed.
+			next_roar=now+(1550 if roar else 300)
+			next_call=now+(1900 if roar else 1150)
+			next_reaction=maxi(next_reaction,now+(1250 if roar else 615))
 		if group==CONTACT:
 			if reaction:next_reaction=now+790
 			else:next_contact=now+78
@@ -173,9 +192,41 @@ func contact(source,victim,amount:float,camera:float):
 	elif victim.type in [4,6,7,8,11,12,13,14,15] and fraction>=.25:
 		play("flinch",gain-3.)
 
+# Trigger once per signature move. Multi-arrow and area events are
+# coalesced by the species cooldown without touching simulation RNG.
+func animal_event(kind:String,s:BATTLE.Soldier,other,camera:float):
+	if not enabled or frozen or not s or s.dead or s.summoned:return
+	var key=""
+	match kind:
+		"kill":
+			if s.type==10:key="call_wolf"
+		"evolve":key="call_yeti"
+		"beat":
+			if s.special_attack:key="call_frog"
+		"guard_up":key="call_goat"
+		"dash":key="call_fox"
+		"bolt":
+			if other and s.strike%3==0:key="call_owl"
+		"snowball":key="call_mouse"
+		"hit":
+			if s.type==5 and other.type in [3,9]:key="call_deer"
+		"arrow":
+			if other and s.strike%4==0:key="call_hare"
+		"blink":key="call_weasel"
+		"heal":
+			if other and other.type==8:
+				s=other
+				key="call_sheep"
+		"festival":key="call_panda"
+		"thorns_burst":key="call_porcupine"
+		"summon_cast":key="call_cat"
+	if key.is_empty() or absf(s.x-camera-BATTLE.VIEW*.5)>850.:return
+	at(key,s.x,camera,0. if s.team==local_side else -2.)
+
 var local_side=0
 func battle_event(kind,s,other,camera:float):
 	if not enabled or frozen:return
+	if s is BATTLE.Soldier:animal_event(kind,s,other,camera)
 	match kind:
 		"pay":play("pay")
 		"chill","pool_ball":at("frost_cast",s.x,camera)

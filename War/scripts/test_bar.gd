@@ -1,7 +1,7 @@
 extends RefCounted
 
 const PAY_CLOCK=Rect2(720,0,160,98)
-const HOLD_MS=3000
+const HOLD_MS=2000
 var pressed_at:=-1
 const PANEL=Rect2(134,105,1332,104)
 const BUTTONS=[

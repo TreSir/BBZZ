@@ -1,4 +1,5 @@
 extends Node2D
+const TowerDepth=preload("res://scripts/skywing.gd")
 const Poses=preload("res://scripts/poses.gd")
 const RULES=preload("res://scripts/battle.gd")
 const OWL=preload("res://scripts/owl.gd")
@@ -275,7 +276,7 @@ func setup(unit):
 	s=unit
 	incoming=-s.dir
 	marker=Color("ff514b") if s.team else Color("27aaff")
-	z_index=100+int(s.y)*2
+	z_index=TowerDepth.lane_depth(s.y)
 	h=RULES.Units.PERKS.summon_size if s.summoned else RULES.UNITS[s.type].size
 	fall_time=.96 if s.type==9 else (.88 if s.type in [0,3] else .78)
 	add_child(body)
@@ -596,12 +597,15 @@ func sync(dt,boosted):
 	var at:=Vector2(s.x,s.y)
 	if position!=at:position=at
 	if last_feet.y!=s.y:
-		z_index=100+int(s.y)*2
-		bar.z_index=1800+int(s.y*.2)
+		z_index=TowerDepth.lane_depth(s.y)
 	var attack=clampf(1.-s.action/(RULES.UNITS[s.type].wind*2.),0,1)
 	grow=move_toward(grow,1.20 if s.evo else (1.0+.06*minf(1.,s.credit) if s.type==3 else 1.),dt*.55)
 	var feet:=Vector3(s.x,s.y,h*grow)
 	if last_feet!=feet:
+		# Behind the base, health bars must not float on top of its stonework.
+		var dx=absf(minf(s.x,RULES.WORLD-s.x)-RULES.GATE)
+		var behind=s.y<TowerDepth.FOOT_Y and dx<174.
+		bar.z_index=TowerDepth.DEPTH-1 if behind else 1800+int(s.y*.2)
 		for m in materials:m.set_shader_parameter("feet",feet)
 		last_feet=feet
 	var status_bits=int(s.chilled)+2*int(s.toxic_until>0.)

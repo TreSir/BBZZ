@@ -3,7 +3,8 @@ extends Node2D
 # Each section is culled independently. UV stores the rooted position in battlefield
 # coordinates. Vertex colors pack tip weight, random variation and plant type.
 const RULES=preload("res://scripts/battle.gd")
-const FOOT_Y=preload("res://scripts/skywing.gd").FOOT_Y
+const TowerDepth=preload("res://scripts/skywing.gd")
+const FOOT_Y=TowerDepth.FOOT_Y
 const Shore=preload("res://scripts/lakeshore.gd")
 const SECTIONS=8
 const WIDTH=RULES.WORLD/SECTIONS
@@ -36,7 +37,7 @@ func _ready():
 	points=front_points
 	roots=front_roots
 	values=front_values
-	finish_patch(1)
+	finish_patch(TowerDepth.DEPTH+1)
 	# Use a second pass so the seeded positions of existing flowers stay unchanged.
 	build_fringe()
 	add_child(grove)
@@ -102,7 +103,7 @@ func build_fringe():
 				vertex(root-w,root,Color(0,hue,.47))
 				vertex(root+w,root,Color(0,hue,.47))
 				vertex(root+Vector2((j-.5)*h*.68,-h),root,Color(1,hue,.47))
-		finish_patch(100+2*y)
+		finish_patch(TowerDepth.lane_depth(y))
 
 func finish_patch(layer:int):
 	var arrays=[]
