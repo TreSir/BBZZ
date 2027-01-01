@@ -4,6 +4,7 @@ const Battle=preload("res://scripts/battle.gd")
 const Link=preload("res://scripts/lan_link.gd")
 const VERSION="BBZZ-3"
 const VOTE_MS=12000
+const LOAD_TIMEOUT_MS=30000
 var vote_id=0
 var requester=-1
 var deadline=0
@@ -244,14 +245,15 @@ func resume(g):
 func poll(g):
 	if not active or offline:return
 	var was=link.connected
-	var lines=link.poll()
+	var loading=phase=="play" and not live
+	var lines=link.poll(LOAD_TIMEOUT_MS if loading else Link.IDLE_MS)
 	if not link.error.is_empty():
 		fail(g,link.error)
 		return
 	if not was and link.connected:
 		link.send(VERSION)
 		phase="hello"
-	if phase=="play" and not live and Time.get_ticks_msec()-loading_at>30000:
+	if loading and Time.get_ticks_msec()-loading_at>LOAD_TIMEOUT_MS:
 		fail(g,"等待对方加载超时")
 		return
 	if phase in ["hello","welcome"] and Time.get_ticks_msec()-link.since>5000:

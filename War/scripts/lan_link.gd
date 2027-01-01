@@ -5,6 +5,9 @@ const DISCOVERY=38922
 const PROBE="BBZZ/find/1"
 const BEACON="BBZZ/room/1/"
 const LIMIT=4096
+const MAX_BUFFER=65536
+const IDLE_MS=9000
+const HEARTBEAT_MS=1000
 var server:TCPServer
 var udp:PacketPeerUDP
 var stream:StreamPeerTCP
@@ -17,6 +20,8 @@ var since=0
 var last_rx=0
 var heartbeat=0
 var buffer=""
+var outbox=PackedByteArray()
+var next_expiry=0
 var connected=false
 var error=""
 var host=false
@@ -36,6 +41,7 @@ func close():
 	udp=null
 	stream=null
 	buffer=""
+	outbox.clear()
 	connected=false
 	host=false
 	error=""
@@ -43,6 +49,7 @@ func close():
 	address=""
 	rooms.clear()
 	retry_at=0
+	next_expiry=0
 
 func browse():
 	close()
@@ -84,6 +91,13 @@ func discover(now):
 		retry_at=now+1400
 		if udp.set_dest_address("255.255.255.255",DISCOVERY)==OK:
 			udp.put_packet(PROBE.to_ascii_buffer())
+	# Only revisit room lifetimes when the oldest entry could have expired.
+	if next_expiry and now>=next_expiry:
+		next_expiry=0
+		for ip in rooms.keys():
+			var expiry=rooms[ip].expires
+			if expiry<=now:rooms.erase(ip)
+			elif not next_expiry or expiry<next_expiry:next_expiry=expiry
 	for i in mini(udp.get_available_packet_count(),32):
 		var packet=udp.get_packet()
 		var ip=udp.get_packet_ip()
@@ -96,14 +110,36 @@ func discover(now):
 			var code=line.trim_prefix(BEACON)
 			if code.length()==4 and code.is_valid_int() and (rooms.has(ip) or rooms.size()<32):
 				rooms[ip]={"room":code,"expires":now+4500}
-	for ip in rooms.keys():
-		if rooms[ip].expires<now:rooms.erase(ip)
+				if not next_expiry:next_expiry=now+4500
 
 func send(line:String):
-	if not connected or stream.put_data((line+"\n").to_ascii_buffer())!=OK:
+	if not error.is_empty():return
+	if not connected:
 		error="连接已断开"
+		return
+	var packet=(line+"\n").to_ascii_buffer()
+	if outbox.size()+packet.size()>MAX_BUFFER:
+		error="网络拥堵，请重新加入"
+		return
+	var immediate=outbox.is_empty()
+	outbox.append_array(packet)
+	# Keep the normal low-latency path. On congestion, retry once per poll
+	# and never let later inputs overtake a partially written command.
+	if immediate:flush_outbox()
 
-func poll()->Array:
+func flush_outbox():
+	var sent=stream.put_partial_data(outbox)
+	if sent[0]==ERR_BUSY:return
+	if sent[0]!=OK:
+		error="连接已断开"
+		return
+	if sent[1]==0:return
+	if sent[1]==outbox.size():outbox.clear()
+	else:outbox=outbox.slice(sent[1])
+	heartbeat=Time.get_ticks_msec()+HEARTBEAT_MS
+
+func poll(idle_ms:int=IDLE_MS)->Array:
+	if not error.is_empty():return []
 	var now=Time.get_ticks_msec()
 	if not stream:
 		discover(now)
@@ -121,34 +157,42 @@ func poll()->Array:
 	if not connected:
 		connected=true
 		last_rx=now
-		heartbeat=now+1000
+		heartbeat=now+HEARTBEAT_MS
 		stream.set_no_delay(true)
-	if now-last_rx>9000:
-		error="连接超时，请重新加入"
-		return []
-	if now>=heartbeat:
-		send(".")
-		heartbeat=now+1000
+	if not outbox.is_empty():flush_outbox()
+	elif now>=heartbeat:send(".")
+	if not error.is_empty():return []
 	var count=stream.get_available_bytes()
-	if count<1:return []
-	if count>65536:
+	# The game thread may just have finished loading with valid data waiting.
+	if count<1:
+		if now-last_rx>idle_ms:error="连接超时，请重新加入"
+		return []
+	if count>MAX_BUFFER:
 		error="连接数据过多"
 		return []
-	var data=stream.get_data(count)
+	var data=stream.get_partial_data(count)
 	if data[0]!=OK:
 		error="连接已断开"
 		return []
+	if data[1].is_empty():return []
 	last_rx=now
-	buffer+=data[1].get_string_from_ascii()
+	return decode_lines(data[1].get_string_from_ascii())
+
+func decode_lines(chunk:String)->Array:
+	buffer+=chunk
 	var lines=[]
+	var start=0
 	while true:
-		var end=buffer.find("\n")
+		var end=buffer.find("\n",start)
 		if end<0:break
-		if end>LIMIT or lines.size()>300:
+		if end-start>LIMIT or lines.size()>300:
 			error="房间数据异常"
 			return []
-		var line=buffer.left(end)
-		buffer=buffer.substr(end+1)
+		var line=buffer.substr(start,end-start)
+		start=end+1
 		if line!=".":lines.append(line)
-	if buffer.length()>LIMIT:error="房间数据异常"
+	if start:buffer=buffer.substr(start)
+	if buffer.length()>LIMIT:
+		error="房间数据异常"
+		return []
 	return lines
