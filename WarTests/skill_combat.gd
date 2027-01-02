@@ -68,14 +68,32 @@ func run():
 		if frame==18:
 			var pos=game.sprites[fox.id].position
 			assert(pos.x>1510.)
+			var rage=game.sprites[yeti.id].rage_fx
+			assert(rage.visible and rage.player.assigned_animation=="awaken")
+			var held=rage.sampled_time
 			game.set_battle_paused(true)
 			game._process(.1)
 			assert(game.sprites[fox.id].position==pos)
+			assert(rage.sampled_time==held)
 			game.set_battle_paused(false)
+		if frame==55:
+			var actor=game.sprites[yeti.id]
+			assert(not actor.art.visible and actor.rage_fx.fingers[0].visible)
+		if frame==98:
+			var rage=game.sprites[yeti.id].rage_fx
+			assert(not rage.fingers[0].visible and rage.sockets[0].visible)
+			assert(rage.glints.all(func(flare):return flare.visible))
 	if crowded:assert(cached_dash and cached_beams.size()==3)
 	print(events)
 	assert(events.has("dash") and events.has("evolve") and events.get("chain",0)==2)
 	var evo=game.sprites[yeti.id]
+	yeti.age=evo.evolved_at+3.1
+	evo.sync(.01,false)
+	assert(evo.rage_fx.visible and not evo.art.visible)
+	assert(evo.rage_fx.transient.all(func(layer):return not layer.visible))
+	assert(evo.rage_fx.sockets[0].texture==evo.rage_fx.GAUNTLET)
+	assert(evo.rage_fx.sockets[2].texture==evo.rage_fx.SNARL)
+	assert(evo.rage_fx.sampled_pose==evo.art.frame)
 	game.reset(false)
 	b=game.b
 	var fresh=unit(0,3,1300.,675.)

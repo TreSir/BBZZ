@@ -29,6 +29,9 @@ static func windup(brush,c,actor,u:float):
 	if not hot:
 		Frost.charge(brush,c,actor,p,frame,FIST,u)
 		return
+	if actor.rage_fx and actor.rage_fx.visible:
+		var hand=actor.rage_fx.sockets[0]
+		p=actor.position+actor.to_local(hand.global_position)*actor.scale
 	var vfx=brush.vfx
 	var strength=smoothstep(.0,.6,u)
 	var light=vfx.item_for(c,true,PRESSURE,1,1.,1)

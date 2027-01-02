@@ -5,7 +5,6 @@
 [ext_resource type="Script" path="res://fx/skills/star_chain.gd" id="3"]
 [ext_resource type="Script" path="res://fx/skills/yeti/rage.gd" id="4"]
 [ext_resource type="PackedScene" path="res://art/characters/02_星羽法师/动画/Owl.tscn" id="5"]
-[ext_resource type="PackedScene" path="res://art/characters/03_小雪怪/动画/Yeti.tscn" id="6"]
 [ext_resource type="PackedScene" path="res://art/characters/01_狐面剑士/动画/Fox.tscn" id="7"]
 [ext_resource type="Script" path="res://fx/skills/controls.gd" id="8"]
 
@@ -47,12 +46,11 @@ script = ExtResource("3")
 
 [node name="Transformation" type="Node2D" parent="Stage"]
 visible = false
-
-[node name="Yeti" parent="Stage/Transformation" instance=ExtResource("6")]
-position = Vector2(800,592)
-scale = Vector2(0.365,0.365)
+z_index = 1410
 
 [node name="Rage" type="Node2D" parent="Stage/Transformation"]
+position = Vector2(800,592)
+scale = Vector2(0.48,0.48)
 script = ExtResource("4")
 
 [node name="Dash" type="Node2D" parent="Stage"]

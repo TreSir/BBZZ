@@ -45,7 +45,6 @@ var fall_time:=.80
 var defeat
 const DEFEAT=preload("res://fx/defeat.gd")
 var flinch=0.
-var transform_time=0.
 var dashing=false
 var stride_length=63.
 var idle_period=2.4
@@ -194,7 +193,7 @@ func present(alpha:float):
 	if s.summoned:
 		float_wisp(alpha*RULES.STEP)
 		return
-	if not falling and not rig and s.stun<=0. and transform_time<=0.:
+	if not falling and not rig and s.stun<=0.:
 		if s.rush_time>=0.:
 			show_frame(rush_frame(s.rush_time+alpha*RULES.STEP))
 		elif s.action>0.:
@@ -207,7 +206,8 @@ func present(alpha:float):
 	if not falling and s.age-s.tech_started<.66:
 		var pose=reaction(s.age-s.tech_started+alpha*RULES.STEP)
 		if pose>=0:show_frame(pose)
-	if rage_fx and rage_fx.visible:rage_fx.follow_pose(self)
+	if rage_fx and rage_fx.visible and not falling:
+		rage_fx.sample(s.age-evolved_at+alpha*RULES.STEP,art.frame)
 	if dash_fx and dash_fx.visible:dash_fx.present(self,s.age+alpha*RULES.STEP)
 	if not falling and s.type==0:sample_crest(alpha*RULES.STEP)
 	if ghost and ghost.visible:echo_pose(alpha*RULES.STEP)
@@ -378,7 +378,7 @@ func recycle():
 	if ghost:ghost.hide()
 	if crest:crest.hide()
 	if dash_fx:dash_fx.hide()
-	if rage_fx:rage_fx.hide()
+	if rage_fx:rage_fx.release_actor(self)
 	s=null
 
 func reuse(unit):
@@ -389,7 +389,7 @@ func reuse(unit):
 	if dash_fx:
 		dash_fx.hide()
 		dash_fx.waiting=false
-	if rage_fx:rage_fx.hide()
+	if rage_fx:rage_fx.release_actor(self)
 	wolf_blend=0.
 	s=unit
 	damage_age=10.
@@ -404,7 +404,6 @@ func reuse(unit):
 	bar.queue_redraw()
 	falling=false
 	flinch=0.
-	transform_time=0.
 	evolved_at=0.
 	dashing=false
 	modulate=Color.WHITE
@@ -446,28 +445,11 @@ func launch_dash(victim):
 func evolve():
 	mode=s.evo
 	if mode==0 or s.type!=3:return
-	transform_time=.56
 	if not rage_fx:
 		rage_fx=preload("res://fx/skills/yeti/rage.gd").new()
-		rage_fx.foot=Vector2.ZERO
-		rage_fx.scale=Vector2.ONE*.39
-		add_child(rage_fx)
-	rage_fx.show()
-	rage_fx.coat.set_shader_parameter("in_field",true)
-	art.material=rage_fx.coat
+		body.add_child(rage_fx)
+	rage_fx.bind_actor(self)
 	last_feet=Vector3.INF
-
-func update_rage():
-	var age=maxf(0.,s.age-evolved_at)
-	var t=rage_fx.BURST+(age-.28)*2.34
-	rage_fx.sample(t)
-	rage_fx.coat.set_shader_parameter("flash",rage_fx.burst*.84)
-	rage_fx.coat.set_shader_parameter("damage_flash",s.flash/.105)
-	rage_fx.coat.set_shader_parameter("hit_power",hit_power)
-	rage_fx.coat.set_shader_parameter("chilled",float(s.chilled))
-	rage_fx.coat.set_shader_parameter("venom",float(s.toxic_until>0.))
-	rage_fx.coat.set_shader_parameter("rally",float(s.buff>0.))
-	rage_fx.coat.set_shader_parameter("tint",float(s.team))
 
 func sample_crest(subtick:float):
 	var t=s.age-s.guard_started+subtick
@@ -524,10 +506,6 @@ func combat_frame(dt,attack):
 	flinch=maxf(0.,flinch-dt)
 	if s.rush_time>=0.:return rush_frame(s.rush_time)
 	if last_hp>s.hp and flinch<=0. and s.action<=0.:flinch=Poses.HURT_TIME
-	if transform_time>0.:
-		transform_time=maxf(0.,.56-(s.age-evolved_at))
-		if transform_time>0. and s.action<=0.:
-			return Poses.sample(Poses.SPECIAL,Poses.END,1.-transform_time/.56)
 	if s.action>0.:
 		flinch=0.
 		return attack_pose(attack)
@@ -590,14 +568,14 @@ func sync(dt,boosted):
 	if dash_fx and dash_fx.waiting and s.pending and s.target:
 		launch_dash(s.target.get_ref())
 	if mode!=s.evo:evolve()
-	if rage_fx and mode==1:update_rage()
 	time+=dt
 	var at:=Vector2(s.x,s.y)
 	if position!=at:position=at
 	if last_feet.y!=s.y:
 		z_index=TowerDepth.lane_depth(s.y)
 	var attack=clampf(1.-s.action/(RULES.UNITS[s.type].wind*2.),0,1)
-	grow=move_toward(grow,1.20 if s.evo else (1.0+.06*minf(1.,s.credit) if s.type==3 else 1.),dt*.55)
+	if s.evo:grow=1.06+.14*smoothstep(.68,.94,s.age-evolved_at)
+	else:grow=move_toward(grow,1.0+.06*minf(1.,s.credit) if s.type==3 else 1.,dt*.55)
 	var feet:=Vector3(s.x,s.y,h*grow)
 	if last_feet!=feet:
 		# Behind the base, health bars must not float on top of its stonework.
@@ -624,6 +602,7 @@ func sync(dt,boosted):
 		if pose<0:pose=combat_frame(dt,attack)
 		if dashing and s.action<=0. and not s.pending:dashing=false
 		show_frame(pose)
+		if rage_fx and mode==1:rage_fx.sync_actor(self)
 		if s.type==0:sample_crest(0.)
 	status(dt)
 	if s.flash!=last_flash or boosted!=last_boost:
@@ -682,7 +661,7 @@ func fall(source=null):
 	body.skew=0.
 	bar.hide()
 	if dash_fx:dash_fx.hide()
-	if rage_fx:rage_fx.hide()
+	if rage_fx:rage_fx.release_actor(self)
 	if not defeat:
 		defeat=DEFEAT.new()
 		add_child(defeat)

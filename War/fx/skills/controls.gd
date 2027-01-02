@@ -9,13 +9,13 @@ func at(pt):
 func keycap(key,r,msg,active=false,skill=-1):
 	buttons[key]=r
 	var hot=r.has_point(get_local_mouse_position())
-	art("teal" if active else "steel",r,Color(1.2,1.2,1.2) if hot else Color.WHITE)
+	plate(r,OCEAN if active else STEEL,9.,4.,active or hot)
 	if skill>=0:art("skill_"+str(skill),Rect2(r.position+Vector2(11,3),Vector2(68,68)))
 	label(r.get_center().x+(33 if skill>=0 else 0),r.get_center().y+8,msg,23,PEARL if active else LIGHT,true,true,4)
 
 func _draw():
 	var stage=get_parent()
-	art("deck",Rect2(-6,740,1612,170))
+	board(Rect2(-6,740,1612,170))
 	var p=Vector2(44,769)
 	var q=p+Vector2(1512,0)
 	var knob=p.lerp(q,stage.elapsed/stage.DURATIONS[stage.mode])

@@ -1,6 +1,6 @@
 extends Node2D
 const Characters=preload("res://scripts/character_catalog.gd")
-const DURATIONS=[3.18,4.24,2.84]
+const DURATIONS=[3.18,3.,2.84]
 const POS=[Vector2(873,571),Vector2(1179,474),Vector2(1264,661)]
 const HEIGHT=[92.,65.,79.]
 @onready var stage=$Stage
@@ -8,7 +8,6 @@ const HEIGHT=[92.,65.,79.]
 @onready var owl=$Stage/Lightning/Owl
 @onready var fox=$Stage/Lightning/Fox
 @onready var chain=$Stage/Lightning/StarChain
-@onready var yeti=$Stage/Transformation/Yeti
 @onready var rage=$Stage/Transformation/Rage
 @onready var dash=$Stage/Dash
 @onready var controls=$Controls
@@ -30,8 +29,6 @@ func _ready():
 	land.pan(967.)
 	land.reset_field(1)
 	owl.setup_battle(null)
-	for sprite in yeti.find_children("*","Sprite2D",true,false):
-		sprite.material=rage.coat
 	targets.append(fox)
 	for item in [[Characters.SETS[4].battle,136.],[Characters.SETS[5].battle,168.]]:
 		var unit=Node2D.new()
@@ -56,7 +53,7 @@ func _ready():
 		voice.volume_db=-13.+linear_to_db(maxf(.01,volume))
 		add_child(voice)
 		if not config.get_value("audio","mute",false):clips[key]=voice
-	restart(2)
+	restart(1)
 
 func restart(which:int):
 	for v in clips.values():v.stop()
@@ -87,7 +84,7 @@ func _process(delta):
 		cue("blade2",dash.HIT-.05,t)
 		cue("pierce",dash.HIT,t)
 	else:
-		cue("evolve",.81,t)
+		cue("evolve",.23,t)
 		cue("burst",rage.BURST-.025,t)
 		cue("slam",rage.BURST+.07,t)
 	pose(t)
@@ -130,11 +127,8 @@ func pose(t:float):
 		darkness=dash.dim
 	else:
 		var dt=t-rage.BURST
-		var phase=(t-.56)/1.61
-		if phase>=0. and phase<1.:animate(yeti,"evolve",phase)
-		else:animate(yeti,"idle",fposmod(t*.46,1.))
-		darkness=.46*smoothstep(.32,1.37,t)*(1.-smoothstep(1.44,2.71,t))+.13*smoothstep(1.8,2.32,t)
-		yeti.scale=Vector2.ONE*(.365+.088*smoothstep(-.03,.19,dt)+.034*sin(PI*smoothstep(-.01,.36,dt)))
+		darkness=.34*smoothstep(.2,.84,t)*(1.-smoothstep(1.15,2.4,t))
+		rage.scale=Vector2.ONE*(.48+.063*smoothstep(.68,.94,t))
 		var shake=0. if dt<0. else exp(-dt*8.)
 		stage.position=Vector2(sin(dt*88.)*5.,cos(dt*72.)*10.)*shake
 		rage.sample(t)

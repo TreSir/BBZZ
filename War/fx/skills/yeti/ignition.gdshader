@@ -1,51 +1,43 @@
 shader_type canvas_item;
 render_mode unshaded;
-#include "res://fx/daylight.gdshaderinc"
-uniform bool in_field=false;
-uniform float damage_flash=0.;
-uniform float chill=0.;
-uniform float progress = 0.0;
-uniform float ground = 580.0;
-uniform float height = 340.0;
 #include "res://fx/impact.gdshaderinc"
-uniform float flash = 0.0;
-uniform float rally = 0.;
-uniform float tint = 0.;
-uniform float clock = 0.0;
-varying vec2 pos;
+uniform float clock;
+uniform float damage_flash;
+uniform float tint;
+uniform float rally;
+uniform int part;
+varying float h;
 void vertex(){
-	pos = (MODEL_MATRIX * vec4(VERTEX,0.,1.)).xy;
+	h=1.-UV.y;
 }
 void fragment(){
-	vec3 c = COLOR.rgb;
-	float h = (ground-pos.y)/height;
-	float w = .048*sin(pos.x*.049+clock*7.)+.018*sin(pos.x*.129-clock*5.);
-	float front = progress*1.65-.22-h+w;
-	float power = smoothstep(-.1,.1,front);
-	float edge = 1.-smoothstep(.0,.11,abs(front));
-	float lum = dot(c,vec3(.25,.60,.15));
-	float snow = smoothstep(.29,.82,lum);
-	float heat = .5+.5*sin(pos.x*.048+pos.y*.021+clock*6.);
-	vec3 hot = mix(vec3(.113,.042,.16),vec3(.67,.085,.069),smoothstep(.15,.57,lum));
-	hot=mix(hot,vec3(1.,.31,.045),smoothstep(.48,.75,lum));
-	hot=mix(hot,vec3(1.,.94,.58),smoothstep(.68,.98,lum+.04*heat));
-	// Keep the dark indigo face, fists and original ink contour distinct.
-	hot=mix(hot,c*vec3(1.12,.77,.84),.74*(1.-snow));
-	// Frost pools in the midtones as the ice closes in. The advancing
-	// heat front burns through it without bleaching the eyes or outlines.
-	float frost=chill*snow*(1.-power);
-	vec3 cold=mix(c,c*vec3(.54,.91,1.12)+vec3(.0,.085,.18),frost);
-	vec3 result=mix(cold,hot,power);
-	result+=vec3(.09,.39,.48)*frost*heat*(1.-lum);
-	result+=edge*vec3(1.,.86,.48)*(.3+.7*lum);
-	result += vec3(.17,.10,.01)*rally;
-	result *= mix(vec3(1.),vec3(1.03,.93,.91),tint);
-	if(in_field){
-		float sun=sunlight(vec2(pos.x+battle_pan,ground));
-		result*=.88+.12*sun;
-		vec3 bounce=realm_light>1.5?vec3(.84,.91,1.):(realm_light>.5?vec3(1.,.34,.05):(meadow_phase<0.?vec3(.56,.74,1.):vec3(.67,.81,.27)));
-		result+=bounce*.105*(1.-smoothstep(.0,.36,h));
+	vec3 c=COLOR.rgb;
+	float t=clock;
+	float cold=smoothstep(.3,.72,t)*(1.-smoothstep(1.12,1.55,t));
+	float ignite=smoothstep(1.17,1.31,t);
+	float flash=exp(-abs(t-.91)*17.);
+	float lum=dot(c,vec3(.23,.64,.13));
+	if(part==2){
+		if(t<.69){
+			vec2 a=(UV-vec2(.657,.578))/vec2(.077,.055);
+			vec2 b=(UV-vec2(.86,.596))/vec2(.037,.047);
+			float eyelid=1.-smoothstep(.99,1.25,min(length(a),length(b)));
+			c=mix(c,vec3(.09,.135,.29),smoothstep(.155,.295,t)*eyelid);
+		}
+		if(t>=1.17){
+			vec2 a=(UV-vec2(.628,.554))/vec2(.057,.044);
+			vec2 b=(UV-vec2(.819,.565))/vec2(.032,.039);
+			float eye=min(length(a),length(b));
+			c+=ignite*vec3(1.,.16,.01)*exp(-eye*1.08)*1.55;
+			c=mix(c,vec3(1.,1.,.82),ignite*(1.-smoothstep(.51,1.,eye)));
+		}
+	}else if(part==1){
+		float facets=smoothstep(.36,.76,c.g)*smoothstep(.52,.72,UV.y);
+		float glint=pow(.5+.5*sin(14.*UV.x+8.*UV.y-12.*t),9.);
+		c+=vec3(.38,.48,.52)*facets*ignite*(.21+glint);
 	}
-	result=impact_color(result,lum,h,0.,damage_flash,0.,clock);
-	COLOR.rgb=mix(result,vec3(1.,.98,.82),flash*(.34+lum*.66));
+	c+=vec3(-.12,.084,.14)*cold*lum+vec3(.31,.69,.82)*flash*lum;
+	c+=vec3(.13,.08,.016)*rally;
+	c*=mix(vec3(1.),vec3(1.015,.94,.93),tint);
+	COLOR.rgb=impact_color(c,lum,h,0.,damage_flash,0.,clock);
 }
